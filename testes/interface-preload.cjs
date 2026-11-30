@@ -4,6 +4,23 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 const listeners = new Map()
 const noop = () => {}
+// Estado do acesso controlável pelo teste (__uiTest.acesso): bloquear, primeiro uso…
+let acessoEstado = {
+  configurado: true,
+  usuario: { id: 'u-admin', nome: 'Pablo Junior', login: 'pablo', papel: 'admin' },
+  bloqueado: false,
+  esperaSegundos: 0,
+  bloqueioMinutos: 2,
+  usuarios: [
+    { id: 'u-admin', nome: 'Pablo Junior', papel: 'admin' },
+    { id: 'u-ana', nome: 'Ana Souza', papel: 'morador' }
+  ]
+}
+const ouvintesAcesso = new Set()
+const mudarAcesso = (parcial) => {
+  acessoEstado = { ...acessoEstado, ...parcial }
+  ouvintesAcesso.forEach((cb) => cb())
+}
 let eventosVisuais = [
   { id: 1, momento: '2026-09-30T01:00:00Z', texto: 'Presença simulada', miniatura: null }
 ]
@@ -70,7 +87,32 @@ const api = {
   aoPedirAprovacao: subscribe('aprovacao'),
   aoAvisar: subscribe('aviso'),
   avisosPendentes: async () => [],
-  responderAprovacao: noop,
+  responderAprovacao: async () => ({ ok: true }),
+  // Um Admin já logado: a interface abre como no uso normal, sem a tela de bloqueio.
+  acesso: {
+    estado: async () => structuredClone(acessoEstado),
+    aoMudar: (cb) => {
+      ouvintesAcesso.add(cb)
+      return () => ouvintesAcesso.delete(cb)
+    },
+    atividade: noop,
+    bloquear: async () => mudarAcesso({ bloqueado: true }),
+    desbloquear: async (_id, pin) => {
+      if (pin !== '1234') throw new Error("Error invoking remote method 'acesso:desbloquear': Error: PIN incorreto.")
+      mudarAcesso({ bloqueado: false })
+    },
+    configurar: async () => mudarAcesso({ configurado: true, bloqueado: false }),
+    usuarios: async () => [
+      { id: 'u-admin', nome: 'Pablo Junior', login: 'pablo', papel: 'admin', criadoEm: 0 }
+    ],
+    sessoes: async () => [],
+    aprovacoes: async () => [],
+    criarUsuario: async () => {},
+    removerUsuario: async () => {},
+    trocar: async () => {},
+    revogarSessao: async () => {},
+    bloqueioMinutos: async () => {}
+  },
   rotular: noop,
   falar: noop,
   pararFala: noop,
@@ -253,6 +295,7 @@ contextBridge.exposeInMainWorld('__uiTest', {
   emit,
   config: () => ({ ...cfg }),
   monitor: () => structuredClone(monitor),
+  acesso: (parcial) => mudarAcesso(parcial),
   quadros: () => numeroQuadros
 })
 window.addEventListener('error', (event) => ipcRenderer.send('ui-test:error', event.message))

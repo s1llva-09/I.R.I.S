@@ -1,0 +1,299 @@
+/* ---- Acesso: primeiro uso, bloqueio por PIN e gestão (Acesso.tsx) ---- */
+.acesso-inicio {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 32px 16px;
+  background:
+    radial-gradient(circle at 50% 30%, rgb(53 224 242 / 0.08), transparent 55%), var(--color-fundo);
+}
+.acesso-cartao,
+.acesso-painel {
+  width: min(460px, 100%);
+  display: grid;
+  gap: 14px;
+  padding: 28px;
+  border: 1px solid var(--color-fio);
+  border-radius: 18px;
+  background:
+    linear-gradient(180deg, rgb(234 242 247 / 0.03), transparent 140px), var(--color-chapa);
+  animation: entrar 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.acesso-marca {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.acesso-marca .marca-nome {
+  font-size: 18px;
+}
+.acesso-marca small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--color-tinta-3);
+}
+.acesso-cartao h1,
+.acesso-painel h2 {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+}
+.acesso-cartao > p,
+.acesso-painel > p {
+  margin: 0;
+  color: var(--color-tinta-2);
+  line-height: 1.6;
+}
+.acesso-campo {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  /* Num par, o campo sem dica não estica para acompanhar a altura do vizinho. */
+  align-content: start;
+}
+.acesso-campo > span {
+  font-size: 12px;
+  color: var(--color-tinta-2);
+}
+.acesso-campo input,
+.acesso-campo select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--color-fio);
+  border-radius: 10px;
+  background: var(--color-sulco);
+  color: var(--color-tinta);
+  font: inherit;
+  outline: none;
+  transition: border-color 140ms;
+}
+.acesso-campo input:focus,
+.acesso-campo select:focus {
+  border-color: var(--color-sinal);
+}
+.acesso-campo small {
+  font-size: 11px;
+  color: var(--color-tinta-3);
+}
+.acesso-campo-curto {
+  max-width: 280px;
+  margin-bottom: 8px;
+}
+.acesso-par {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.acesso-principal {
+  margin-top: 4px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--color-sinal);
+  color: var(--color-sobre-sinal);
+  font-weight: 600;
+  transition:
+    background 140ms,
+    transform 120ms;
+}
+.acesso-principal:hover:not(:disabled) {
+  background: #6ae8f6;
+}
+.acesso-principal:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.acesso-principal:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.acesso-erro {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid rgb(255 139 152 / 0.35);
+  border-radius: 9px;
+  background: rgb(255 139 152 / 0.08);
+  color: var(--color-perigo);
+  font-size: 12.5px;
+}
+.acesso-rodape {
+  text-align: center;
+  font-size: 11px;
+  color: var(--color-tinta-3);
+}
+.acesso-link {
+  justify-self: center;
+  font-size: 12px;
+  color: var(--color-tinta-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.acesso-link:hover {
+  color: var(--color-tinta);
+}
+
+/* A tela bloqueada: o app continua visível atrás, o painel fica à direita. */
+.acesso-bloqueio {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 24px;
+  background: linear-gradient(
+    90deg,
+    rgb(6 16 25 / 0.15),
+    rgb(6 16 25 / 0.55) 55%,
+    rgb(6 16 25 / 0.9)
+  );
+  animation: surgir 200ms ease-out both;
+}
+.acesso-painel {
+  width: min(380px, 100%);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.45);
+}
+.acesso-relogio {
+  font-family: var(--font-mono);
+  font-size: 34px;
+  color: var(--color-tinta);
+  font-variant-numeric: tabular-nums;
+}
+.acesso-pessoas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.acesso-pessoas button,
+.acesso-escolha button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 7px;
+  border: 1px solid var(--color-fio);
+  border-radius: 11px;
+  background: var(--color-sulco);
+  color: var(--color-tinta-2);
+  font-size: 12.5px;
+  text-align: left;
+  transition:
+    border-color 140ms,
+    background 140ms;
+}
+.acesso-pessoas button small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--color-tinta-3);
+}
+.acesso-pessoas button.is-on,
+.acesso-escolha button.is-on {
+  border-color: rgb(53 224 242 / 0.5);
+  background: rgb(53 224 242 / 0.08);
+  color: var(--color-tinta);
+}
+.acesso-avatar {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #173144;
+  color: var(--color-tinta);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Gestão nas configurações */
+.acesso-subtitulo {
+  margin: 22px 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-tinta-2);
+}
+.acesso-lista {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.acesso-lista li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-fio);
+  border-radius: 11px;
+  background: var(--color-sulco);
+}
+.acesso-lista-texto {
+  flex: 1;
+  min-width: 0;
+}
+.acesso-lista-texto strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
+.acesso-lista-texto small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--color-tinta-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acesso-voce {
+  font-size: 11px;
+  color: var(--color-tinta-3);
+}
+.acesso-novo {
+  display: grid;
+  gap: 12px;
+}
+.acesso-novo .security-button,
+.acesso-form-linha .security-button {
+  justify-self: start;
+}
+.acesso-form-linha {
+  display: grid;
+  gap: 12px;
+}
+.acesso-escolha {
+  display: flex;
+  gap: 8px;
+}
+.acesso-aviso,
+.acesso-vazio {
+  margin: 8px 0;
+  font-size: 12.5px;
+  color: var(--color-tinta-2);
+}
+.acesso-auditoria small {
+  white-space: normal;
+}
+
+/* O cartão do usuário na lateral */
+.sidebar-signature .acesso-sair {
+  margin-left: auto;
+  padding: 6px;
+  border-radius: 8px;
+  color: var(--color-tinta-3);
+  transition:
+    color 140ms,
+    background 140ms;
+}
+.sidebar-signature .acesso-sair:hover {
+  color: var(--color-tinta);
+  background: rgb(234 242 247 / 0.05);
+}
+@media (max-width: 560px) {
+  .acesso-par {
+    grid-template-columns: 1fr;
+  }
+}

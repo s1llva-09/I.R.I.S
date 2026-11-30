@@ -1040,3 +1040,131 @@ export function eventosVigilancia(limite = 20): {
     )
     .all(limite) as { id: number; momento: string; resultado: string }[]
 }
+
+// ---------- Usuários, sessões e aprovações (MELHORIAS, etapas 1 e 2) ----------
+// Tudo local, como as imagens: nada disto sai do PC. Senha e PIN só como hash
+// (scrypt, ver acesso.ts); a sessão do celular só como hash do token.
+db.exec(`CREATE TABLE IF NOT EXISTS usuarios (
+  id TEXT PRIMARY KEY,
+  nome TEXT NOT NULL,
+  login TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  senha_hash TEXT NOT NULL,
+  pin_hash TEXT NOT NULL,
+  papel TEXT NOT NULL CHECK (papel IN ('admin', 'morador', 'convidado')),
+  ativo INTEGER NOT NULL DEFAULT 1,
+  criado_em INTEGER NOT NULL
+)`)
+db.exec(`CREATE TABLE IF NOT EXISTS sessoes_celular (
+  hash TEXT PRIMARY KEY,
+  usuario_id TEXT NOT NULL,
+  dispositivo TEXT NOT NULL,
+  criada_em INTEGER NOT NULL,
+  expira_em INTEGER NOT NULL,
+  revogada INTEGER NOT NULL DEFAULT 0
+)`)
+db.exec(`CREATE TABLE IF NOT EXISTS aprovacoes_assistente (
+  id TEXT PRIMARY KEY,
+  acao TEXT NOT NULL,
+  nivel INTEGER NOT NULL,
+  solicitado_por TEXT,
+  aprovado_por TEXT,
+  status TEXT NOT NULL CHECK (status IN ('aprovada', 'recusada', 'expirada')),
+  criado_em INTEGER NOT NULL
+)`)
+
+export type UsuarioBanco = {
+  id: string
+  nome: string
+  login: string
+  senha_hash: string
+  pin_hash: string
+  papel: 'admin' | 'morador' | 'convidado'
+  ativo: number
+  criado_em: number
+}
+
+export function usuariosBanco(): UsuarioBanco[] {
+  return db.prepare('SELECT * FROM usuarios ORDER BY criado_em').all() as UsuarioBanco[]
+}
+export function usuarioPorId(id: string): UsuarioBanco | undefined {
+  return db.prepare('SELECT * FROM usuarios WHERE id = ?').get(id) as UsuarioBanco | undefined
+}
+export function usuarioPorLogin(login: string): UsuarioBanco | undefined {
+  return db.prepare('SELECT * FROM usuarios WHERE login = ?').get(login) as UsuarioBanco | undefined
+}
+export function inserirUsuario(u: UsuarioBanco): void {
+  db.prepare(
+    'INSERT INTO usuarios (id, nome, login, senha_hash, pin_hash, papel, ativo, criado_em) VALUES (?,?,?,?,?,?,?,?)'
+  ).run(u.id, u.nome, u.login, u.senha_hash, u.pin_hash, u.papel, u.ativo, u.criado_em)
+}
+export function atualizarCredencial(
+  id: string,
+  campo: 'senha_hash' | 'pin_hash',
+  hash: string
+): void {
+  // O nome da coluna vem de uma união fixa, nunca do usuário.
+  db.prepare(`UPDATE usuarios SET ${campo} = ? WHERE id = ?`).run(hash, id)
+}
+export function removerUsuarioBanco(id: string): void {
+  db.transaction(() => {
+    db.prepare('UPDATE sessoes_celular SET revogada = 1 WHERE usuario_id = ?').run(id)
+    db.prepare('DELETE FROM usuarios WHERE id = ?').run(id)
+  })()
+}
+
+export type SessaoCelularBanco = {
+  hash: string
+  usuario_id: string
+  dispositivo: string
+  criada_em: number
+  expira_em: number
+  revogada: number
+}
+export function inserirSessaoCelular(s: SessaoCelularBanco): void {
+  db.prepare(
+    'INSERT INTO sessoes_celular (hash, usuario_id, dispositivo, criada_em, expira_em, revogada) VALUES (?,?,?,?,?,?)'
+  ).run(s.hash, s.usuario_id, s.dispositivo, s.criada_em, s.expira_em, s.revogada)
+}
+export function sessaoCelularPorHash(hash: string): SessaoCelularBanco | undefined {
+  return db.prepare('SELECT * FROM sessoes_celular WHERE hash = ?').get(hash) as
+    SessaoCelularBanco | undefined
+}
+export function sessoesCelularAtivas(agora: number): SessaoCelularBanco[] {
+  return db
+    .prepare(
+      'SELECT * FROM sessoes_celular WHERE revogada = 0 AND expira_em > ? ORDER BY criada_em DESC'
+    )
+    .all(agora) as SessaoCelularBanco[]
+}
+export function revogarSessoesCelular(hashInicio?: string): void {
+  if (hashInicio === undefined) db.prepare('UPDATE sessoes_celular SET revogada = 1').run()
+  // O painel identifica a sessão pelo começo do hash: o token em si nunca sai do celular.
+  else
+    db.prepare("UPDATE sessoes_celular SET revogada = 1 WHERE hash LIKE ? || '%'").run(hashInicio)
+}
+
+export function registrarAprovacao(a: {
+  id: string
+  acao: string
+  nivel: number
+  solicitado_por: string | null
+  aprovado_por: string | null
+  status: 'aprovada' | 'recusada' | 'expirada'
+}): void {
+  db.prepare(
+    'INSERT INTO aprovacoes_assistente (id, acao, nivel, solicitado_por, aprovado_por, status, criado_em) VALUES (?,?,?,?,?,?,?)'
+  ).run(a.id, a.acao.slice(0, 500), a.nivel, a.solicitado_por, a.aprovado_por, a.status, Date.now())
+}
+export function aprovacoesRecentes(limite = 50): {
+  id: string
+  acao: string
+  nivel: number
+  solicitado_por: string | null
+  aprovado_por: string | null
+  status: string
+  criado_em: number
+}[] {
+  return db
+    .prepare('SELECT * FROM aprovacoes_assistente ORDER BY criado_em DESC LIMIT ?')
+    .all(limite) as ReturnType<typeof aprovacoesRecentes>
+}

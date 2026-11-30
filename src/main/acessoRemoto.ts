@@ -11,6 +11,13 @@ import { chavePublicaPush, cadastrarPush, revogarPush } from './notificacoesCelu
 import { paginaCelular, workerCelular } from './paginaCelular'
 import type { EstadoVigilancia } from '../shared/vigilancia'
 import type { criarCentralCameras } from './centralCameras'
+import {
+  criarSessaoCelular,
+  encerrarSessaoCelular,
+  sessaoCelular,
+  VALIDADE_CELULAR
+} from './acesso'
+import { revogarSessoesCelular } from './banco'
 
 export function enderecosPrivados(): string[] {
   return Object.values(networkInterfaces())
@@ -45,14 +52,23 @@ export class AcessoRemoto {
   revogar(): void {
     this.parar()
     gravarConfig('acessoCelular', null)
+    revogarSessoesCelular()
     revogarPush()
   }
   async restaurar(): Promise<void> {
-    const salvo = lerConfig('acessoCelular') as { ip: string } | null
-    if (salvo && enderecosPrivados().includes(salvo.ip)) await this.abrir(salvo.ip)
+    const salvo = lerConfig('acessoCelular') as { ip: string; usuarioId?: string } | null
+    // Pareamento de antes das contas (sem dono): não volta sozinho, pede um QR novo.
+    if (salvo?.usuarioId && enderecosPrivados().includes(salvo.ip))
+      await this.abrir(salvo.ip, salvo.usuarioId)
   }
+  /**
+   * `usuarioId`: quem gerou o QR. Cada celular que abrir o link ganha uma
+   * sessão própria, ligada a essa conta, com validade de 7 dias e revogação
+   * individual pelo Admin.
+   */
   async abrir(
-    ip: string
+    ip: string,
+    usuarioId: string
   ): Promise<{ url: string; qr: string; certificadoQr: string; impressao: string }> {
     if (!enderecosPrivados().includes(ip))
       throw new Error('Escolha um endereço privado deste computador (LAN ou VPN).')
@@ -66,10 +82,13 @@ export class AcessoRemoto {
       ? safeStorage.decryptString(Buffer.from(salvo.segredo, 'base64'))
       : randomBytes(32).toString('hex')
     const origem = `https://${ip}:8798`
+    /** O link de pareamento (só serve para abrir sessão). */
     const autenticar = (valor: string): boolean =>
       !!this.segredo &&
       /^[a-f0-9]{64}$/.test(valor) &&
       timingSafeEqual(Buffer.from(valor), Buffer.from(this.segredo))
+    /** A sessão deste aparelho: válida, não revogada, de um usuário ativo. */
+    const sessaoValida = (token: string): boolean => sessaoCelular(token) !== null
     const server = httpsServer(
       { key: tls.key, cert: tls.cert, minVersion: 'TLSv1.2' },
       (req, res) => {
@@ -102,9 +121,13 @@ export class AcessoRemoto {
               res.writeHead(403).end()
               return
             }
+            const token = criarSessaoCelular(
+              usuarioId,
+              String(req.headers['user-agent'] ?? 'Celular')
+            )
             res.setHeader(
               'Set-Cookie',
-              `iris=${this.segredo}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=7776000`
+              `iris=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${VALIDADE_CELULAR / 1000}`
             )
             res.writeHead(204).end()
           })
@@ -142,18 +165,19 @@ export class AcessoRemoto {
             .end(nativeImage.createFromPath(icon).resize({ width: 512, height: 512 }).toPNG())
           return
         }
-        if (url.pathname === '/sair' && req.method === 'POST') {
-          res.setHeader('Set-Cookie', 'iris=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0')
-          res.writeHead(204).end()
-          return
-        }
         const cookie =
           (req.headers.cookie ?? '')
             .split(';')
             .map((x) => x.trim())
             .find((x) => x.startsWith('iris='))
             ?.slice(5) ?? ''
-        if (!autenticar(cookie)) {
+        if (url.pathname === '/sair' && req.method === 'POST') {
+          encerrarSessaoCelular(cookie)
+          res.setHeader('Set-Cookie', 'iris=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0')
+          res.writeHead(204).end()
+          return
+        }
+        if (!sessaoValida(cookie)) {
           res.writeHead(403).end()
           return
         }
@@ -206,7 +230,7 @@ export class AcessoRemoto {
           })
           req.on('end', () => {
             try {
-              if (!autenticar(cookie)) throw new Error('Acesso revogado.')
+              if (!sessaoValida(cookie)) throw new Error('Acesso revogado.')
               const d = JSON.parse(corpo)
               cadastrarPush(d.subscription, d.nome)
               res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
@@ -268,6 +292,7 @@ export class AcessoRemoto {
       if (ciclo !== this.ciclo) throw new Error('Acesso cancelado.')
       gravarConfig('acessoCelular', {
         ip,
+        usuarioId,
         segredo: safeStorage.encryptString(this.segredo).toString('base64')
       })
       const url = `${origem}/#${this.segredo}`

@@ -66,3 +66,15 @@ type Visual = {
   eixoX?: string
   eixoY?: string
 }
+
+/** Acesso à central (MELHORIAS, etapas 1 e 2). Espelha o que o main expõe em acesso.ts. */
+type PapelAcesso = 'admin' | 'morador' | 'convidado'
+type UsuarioAcesso = { id: string; nome: string; login: string; papel: PapelAcesso }
+type EstadoAcesso = {
+  configurado: boolean
+  usuario: UsuarioAcesso | null
+  bloqueado: boolean
+  esperaSegundos: number
+  bloqueioMinutos: number
+  usuarios: { id: string; nome: string; papel: PapelAcesso }[]
+}

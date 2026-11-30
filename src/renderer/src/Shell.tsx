@@ -2,6 +2,7 @@ import { useEffect, useState, type JSX, type ReactNode } from 'react'
 import {
   Ajustes,
   Arco,
+  Cadeado,
   Camera,
   Escudo,
   Grade,
@@ -12,6 +13,7 @@ import {
   Som
 } from './icones'
 import { NomeMarca, SLOGAN, Simbolo } from './Marca'
+import { NOME_PAPEL, iniciais } from './acessoUtil'
 
 export type Destino = 'assistente' | 'seguranca' | 'porta' | 'ajustes'
 
@@ -25,7 +27,9 @@ export default function Shell({
   estado,
   rostos,
   desconhecidos,
-  capturando
+  capturando,
+  usuario,
+  aoBloquear
 }: {
   children: ReactNode
   destino: Destino
@@ -37,6 +41,9 @@ export default function Shell({
   rostos: number
   desconhecidos: number
   capturando: boolean
+  /** Quem está no painel; null enquanto bloqueado. */
+  usuario: UsuarioAcesso | null
+  aoBloquear: () => void
 }): JSX.Element {
   const [agora, setAgora] = useState(() => new Date())
   useEffect(() => {
@@ -133,6 +140,7 @@ export default function Shell({
               </div>
             )}
             <button
+              hidden={!usuario}
               className={`nav-item nav-settings ${destino === 'ajustes' ? 'is-active' : ''}`}
               onClick={() => navegar('ajustes')}
               aria-current={destino === 'ajustes' ? 'page' : undefined}
@@ -144,10 +152,21 @@ export default function Shell({
               </span>
             </button>
             <div className="sidebar-signature">
-              <span className="profile-mark">EU</span>
+              <span className="profile-mark">{usuario ? iniciais(usuario.nome) : '—'}</span>
               <span>
-                Meu ambiente<small>Neste dispositivo</small>
+                {usuario ? usuario.nome.split(' ')[0] : 'Painel bloqueado'}
+                <small>{usuario ? NOME_PAPEL[usuario.papel] : 'Desbloqueie com o PIN'}</small>
               </span>
+              {usuario && (
+                <button
+                  className="acesso-sair"
+                  onClick={aoBloquear}
+                  aria-label="Bloquear o painel"
+                  title="Bloquear o painel"
+                >
+                  <Cadeado width={16} height={16} />
+                </button>
+              )}
             </div>
           </div>
         </aside>

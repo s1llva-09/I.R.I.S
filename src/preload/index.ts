@@ -200,8 +200,39 @@ const api = {
   ): (() => void) => ouvir('aprovacao:pedido', cb),
 
   /** Destrava o main. O id amarra a resposta ao pedido que a originou. */
-  responderAprovacao: (id: string, ok: boolean): void => {
-    ipcRenderer.send('aprovacao:resposta', id, ok)
+  responderAprovacao: (
+    id: string,
+    ok: boolean,
+    /** Nível 3 pedido por quem não é Admin: um Admin confirma com usuário e PIN. */
+    credencial?: { login: string; pin: string }
+  ): Promise<{ ok: boolean; erro?: string }> =>
+    ipcRenderer.invoke('aprovacao:responder', id, ok, credencial),
+
+  /** Login, PIN, usuários e aparelhos. A regra mora no main (acesso.ts). */
+  acesso: {
+    estado: () => ipcRenderer.invoke('acesso:estado'),
+    configurar: (dados: { nome: string; login: string; senha: string; pin: string }) =>
+      ipcRenderer.invoke('acesso:configurar', dados),
+    entrar: (login: string, senha: string) => ipcRenderer.invoke('acesso:entrar', login, senha),
+    desbloquear: (id: string, pin: string) => ipcRenderer.invoke('acesso:desbloquear', id, pin),
+    bloquear: () => ipcRenderer.invoke('acesso:bloquear'),
+    atividade: (): void => ipcRenderer.send('acesso:atividade'),
+    usuarios: () => ipcRenderer.invoke('acesso:usuarios'),
+    criarUsuario: (dados: {
+      nome: string
+      login: string
+      senha: string
+      pin: string
+      papel: 'admin' | 'morador' | 'convidado'
+    }) => ipcRenderer.invoke('acesso:criarUsuario', dados),
+    removerUsuario: (id: string) => ipcRenderer.invoke('acesso:removerUsuario', id),
+    trocar: (tipo: 'senha' | 'pin', atual: string, nova: string) =>
+      ipcRenderer.invoke('acesso:trocar', tipo, atual, nova),
+    sessoes: () => ipcRenderer.invoke('acesso:sessoes'),
+    revogarSessao: (id: string) => ipcRenderer.invoke('acesso:revogarSessao', id),
+    bloqueioMinutos: (minutos: number) => ipcRenderer.invoke('acesso:bloqueioMinutos', minutos),
+    aprovacoes: () => ipcRenderer.invoke('acesso:aprovacoes'),
+    aoMudar: (cb: () => void): (() => void) => ouvir('acesso:mudou', cb)
   },
 
   /**

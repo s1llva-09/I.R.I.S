@@ -40,6 +40,7 @@ import { MODOS, buscarModo } from './modos'
 import { capturar } from './tela'
 import { buscar } from './web'
 import { chamarEstoque, type Produto } from './estoque'
+import { exigir } from './acesso'
 
 const executar = promisify(exec)
 
@@ -1938,6 +1939,8 @@ const EXECUTORES: Record<string, (args: any) => Promise<Saida>> = {
    * frame — o canal do preload não transporta imagem.
    */
   async cadastrar_rosto({ nome }: { nome: string }) {
+    // A mesma regra do painel: pedir pelo chat não contorna o papel de quem está logado.
+    exigir('rostos.cadastrar')
     const limpo = nome.trim()
     if (!limpo) return 'preciso de um nome pra cadastrar.'
 
@@ -1971,6 +1974,7 @@ const EXECUTORES: Record<string, (args: any) => Promise<Saida>> = {
    * atrito no lugar errado e buraco no lugar certo.
    */
   async esquecer_rosto({ nome }: { nome: string }) {
+    exigir('rostos.cadastrar')
     if (!esquecerRosto(nome.trim())) return `Não encontrei ninguém cadastrado como "${nome}".`
 
     // Mesmo motivo do cadastro, e aqui é pior: sem isto quem foi removido

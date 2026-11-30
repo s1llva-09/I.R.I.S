@@ -26,6 +26,7 @@ export default defineConfig({
           'teste-detector': resolve('testes/detectorElectron.ts'),
           'teste-estoque': resolve('testes/estoque.ts'),
           'teste-migracao': resolve('testes/migracao.ts'),
+          'teste-acesso': resolve('testes/acesso.ts'),
           // 'teste-gatilhos' e não 'gatilhos': a entrada vira out/main/<nome>.js,
           // e src/main/gatilhos.ts já disputa esse nome como chunk compartilhado.
           'teste-gatilhos': resolve('testes/gatilhos.ts')

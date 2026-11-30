@@ -21,6 +21,8 @@ import WebcamsContinuas from './WebcamsContinuas'
 import Shell, { BoasVindas, type Destino } from './Shell'
 import { alternarVoz, criarLeitor, parar } from './voz'
 import Config from './Config'
+import { ConfiguracaoInicial, TelaBloqueio } from './Acesso'
+import { erroLimpo, useAcesso } from './acessoUtil'
 
 type Mensagem = {
   role: 'user' | 'assistant'
@@ -67,6 +69,24 @@ export default function App(): JSX.Element {
   // Um só, e não fila: o aviso é sobre o TURNO ter lido conteúdo hostil.
   // Três detecções no mesmo turno não são três notícias diferentes.
   const [injecao, setInjecao] = useState<{ ferramenta: string } | null>(null)
+  const [erroAprovacao, setErroAprovacao] = useState('')
+  const [acesso, recarregarAcesso] = useAcesso()
+
+  // Atividade no painel adia o bloqueio automático. Um aviso a cada 15 s basta.
+  useEffect(() => {
+    let ultimo = 0
+    const ativo = (): void => {
+      if (Date.now() - ultimo < 15_000) return
+      ultimo = Date.now()
+      window.api.acesso.atividade()
+    }
+    window.addEventListener('pointerdown', ativo)
+    window.addEventListener('keydown', ativo)
+    return () => {
+      window.removeEventListener('pointerdown', ativo)
+      window.removeEventListener('keydown', ativo)
+    }
+  }, [])
 
   /**
    * A tela de ajustes (I.1). Abre SOZINHA quando não há chave configurada —
@@ -481,11 +501,21 @@ export default function App(): JSX.Element {
     setMensagens((atual) => atual.map((x, j) => (j === i ? { ...x, util } : x)))
   }
 
-  // Responde o primeiro da fila e anda pro próximo.
-  function responder(ok: boolean): void {
+  // Responde o primeiro da fila e anda pro próximo. Se o main recusar a
+  // credencial (nível 3 sem Admin), o pedido fica na tela com o motivo.
+  async function responder(
+    ok: boolean,
+    credencial?: { login: string; pin: string }
+  ): Promise<void> {
     const pedido = aprovacoes[0]
     if (!pedido) return
-    window.api.responderAprovacao(pedido.id, ok)
+    try {
+      const r = await window.api.responderAprovacao(pedido.id, ok, credencial)
+      if (!r.ok && r.erro && r.erro !== 'Este pedido já expirou.') return setErroAprovacao(r.erro)
+    } catch (e) {
+      return setErroAprovacao(erroLimpo(e))
+    }
+    setErroAprovacao('')
     setAprovacoes((f) => f.slice(1))
   }
 
@@ -502,204 +532,226 @@ export default function App(): JSX.Element {
     setPorta(destino === 'porta')
   }
 
+  // Primeiro uso: sem nenhuma conta, a central só abre depois de criar o Admin.
+  if (acesso && !acesso.configurado) return <ConfiguracaoInicial aoConcluir={recarregarAcesso} />
+  // Bloqueado (ou ainda sem resposta do main): o app fica visível, mas inerte.
+  const bloqueado = acesso?.bloqueado ?? true
+  const usuario = acesso?.usuario ?? null
+
   return (
-    <Shell
-      destino={config ? 'ajustes' : porta ? 'porta' : seguranca ? 'seguranca' : 'assistente'}
-      navegar={navegar}
-      voz={vozAtiva}
-      alternarVoz={() => {
-        const novo = !vozAtiva
-        setVozAtiva(novo)
-        alternarVoz(novo)
-        window.api.config.gravar('vozAtiva', novo)
-      }}
-      pensando={pensando}
-      estado={estado}
-      rostos={visao.rostos}
-      desconhecidos={visao.desconhecidos}
-      capturando={capturando}
-    >
-      <div className="conversation" hidden={config || seguranca || porta}>
-        {/*
+    <>
+      <div style={{ display: 'contents' }} inert={bloqueado}>
+        <Shell
+          destino={config ? 'ajustes' : porta ? 'porta' : seguranca ? 'seguranca' : 'assistente'}
+          navegar={navegar}
+          voz={vozAtiva}
+          alternarVoz={() => {
+            const novo = !vozAtiva
+            setVozAtiva(novo)
+            alternarVoz(novo)
+            window.api.config.gravar('vozAtiva', novo)
+          }}
+          pensando={pensando}
+          estado={estado}
+          rostos={visao.rostos}
+          desconhecidos={visao.desconhecidos}
+          capturando={capturando}
+          usuario={bloqueado ? null : usuario}
+          aoBloquear={() => void window.api.acesso.bloquear()}
+        >
+          <div className="conversation" hidden={config || seguranca || porta}>
+            {/*
         Vazio, a abertura fica centrada na vertical. Ancorada no topo sobrava
         um buraco de 400px embaixo; ancorada embaixo o buraco só subiu. Uma
         janela de 780px com 200px de conteúdo não tem como esconder a folga —
         então ela vira margem simétrica, que se lê como composição em vez de
         página pela metade.
       */}
-        <main
-          className={`flex-1 overflow-y-auto px-5 py-7 ${
-            mensagens.length === 0 ? 'flex flex-col justify-center' : ''
-          }`}
-        >
-          {mensagens.length === 0 ? (
-            <BoasVindas
-              aoSeguranca={() => navegar('seguranca')}
-              aoComando={(texto) => {
-                setRascunho(texto)
-                campo.current?.focus()
-              }}
-            />
-          ) : (
-            <div className="space-y-7">
-              {mensagens.map((m, i) => (
-                <article
-                  key={i}
-                  className={`conversation-entry flex gap-5 ${m.role === 'user' ? 'is-user' : m.gatilho ? 'is-notice' : 'is-assistant'}`}
-                >
-                  {/* A calha é onde a interface diz QUEM falou, então é onde a
+            <main
+              className={`flex-1 overflow-y-auto px-5 py-7 ${
+                mensagens.length === 0 ? 'flex flex-col justify-center' : ''
+              }`}
+            >
+              {mensagens.length === 0 ? (
+                <BoasVindas
+                  aoSeguranca={() => navegar('seguranca')}
+                  aoComando={(texto) => {
+                    setRascunho(texto)
+                    campo.current?.focus()
+                  }}
+                />
+              ) : (
+                <div className="space-y-7">
+                  {mensagens.map((m, i) => (
+                    <article
+                      key={i}
+                      className={`conversation-entry flex gap-5 ${m.role === 'user' ? 'is-user' : m.gatilho ? 'is-notice' : 'is-assistant'}`}
+                    >
+                      {/* A calha é onde a interface diz QUEM falou, então é onde a
                     diferença tem que aparecer: um aviso automático não é uma
                     resposta, e ler os dois como "ÍRIS" apagaria a única coisa
                     que o usuário precisa saber — que ninguém perguntou nada. */}
-                  <Calha>
-                    {m.role === 'user' ? (
-                      'Você'
-                    ) : m.gatilho ? (
-                      <span className="text-hud">Aviso</span>
-                    ) : (
-                      'Íris'
-                    )}
-                  </Calha>
+                      <Calha>
+                        {m.role === 'user' ? (
+                          'Você'
+                        ) : m.gatilho ? (
+                          <span className="text-hud">Aviso</span>
+                        ) : (
+                          'Íris'
+                        )}
+                      </Calha>
 
-                  {/* O aviso automático tem corpo PRÓPRIO, não o corpo normal
+                      {/* O aviso automático tem corpo PRÓPRIO, não o corpo normal
                     com um enfeite: ele não streama, não tem gráfico, não tem
                     log de ferramenta pra mostrar, e termina numa pergunta que
                     nenhuma resposta faz. Enfiá-lo no mesmo corpo custaria
                     quatro condicionais aninhados pra desligar tudo isso. */}
-                  {m.gatilho ? (
-                    <Transmissao m={m} onRotular={(u) => rotular(i, u)} />
-                  ) : (
-                    <div className="min-w-0 flex-1">
-                      {/* Log de invocação, na forma da SINOPSE do manual: o nome
-                      da ferramenta e o que ela recebeu, alinhados em coluna. */}
-                      {m.ferramentas && m.ferramentas.length > 0 && (
-                        <ul className="mb-3 space-y-1">
-                          {m.ferramentas.map((f, j) => (
-                            <li
-                              key={j}
-                              className="flex items-center gap-2 font-mono text-[11px] leading-5"
-                            >
-                              <Seta width={11} height={11} className="shrink-0 text-tinta-3" />
-                              <span className="shrink-0 text-sinal">{f.nome}</span>
-                              <span className="truncate text-tinta-3" title={f.args}>
-                                {f.args && f.args !== '{}' ? f.args : ''}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-
-                      {/* Antes do texto: o gráfico chega junto com a chamada da
-                      ferramenta, enquanto a frase do modelo ainda está streamando. */}
-                      {m.visuais?.map((v, j) => (
-                        <Painel key={j} visual={v} />
-                      ))}
-
-                      {m.erro ? (
-                        <Falha erro={m.erro} />
+                      {m.gatilho ? (
+                        <Transmissao m={m} onRotular={(u) => rotular(i, u)} />
                       ) : (
-                        // max-w em ch: a janela tem 1100px e uma linha de texto
-                        // com 1000px de largura não se lê, se varre.
-                        <div className="max-w-[72ch] leading-[1.65] whitespace-pre-wrap select-text">
-                          {m.content}
-                          {pensando && i === mensagens.length - 1 && (
-                            <span className="cursor ml-px inline-block h-[1.05em] w-[7px] translate-y-[2px] bg-sinal" />
+                        <div className="min-w-0 flex-1">
+                          {/* Log de invocação, na forma da SINOPSE do manual: o nome
+                      da ferramenta e o que ela recebeu, alinhados em coluna. */}
+                          {m.ferramentas && m.ferramentas.length > 0 && (
+                            <ul className="mb-3 space-y-1">
+                              {m.ferramentas.map((f, j) => (
+                                <li
+                                  key={j}
+                                  className="flex items-center gap-2 font-mono text-[11px] leading-5"
+                                >
+                                  <Seta width={11} height={11} className="shrink-0 text-tinta-3" />
+                                  <span className="shrink-0 text-sinal">{f.nome}</span>
+                                  <span className="truncate text-tinta-3" title={f.args}>
+                                    {f.args && f.args !== '{}' ? f.args : ''}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+
+                          {/* Antes do texto: o gráfico chega junto com a chamada da
+                      ferramenta, enquanto a frase do modelo ainda está streamando. */}
+                          {m.visuais?.map((v, j) => (
+                            <Painel key={j} visual={v} />
+                          ))}
+
+                          {m.erro ? (
+                            <Falha erro={m.erro} />
+                          ) : (
+                            // max-w em ch: a janela tem 1100px e uma linha de texto
+                            // com 1000px de largura não se lê, se varre.
+                            <div className="max-w-[72ch] leading-[1.65] whitespace-pre-wrap select-text">
+                              {m.content}
+                              {pensando && i === mensagens.length - 1 && (
+                                <span className="cursor ml-px inline-block h-[1.05em] w-[7px] translate-y-[2px] bg-sinal" />
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
-                    </div>
-                  )}
-                </article>
-              ))}
-              <div ref={fimDaLista} />
-            </div>
-          )}
-        </main>
+                    </article>
+                  ))}
+                  <div ref={fimDaLista} />
+                </div>
+              )}
+            </main>
 
-        {/* O aviso fica ENCOSTADO no prompt, não no topo da conversa: é a
+            {/* O aviso fica ENCOSTADO no prompt, não no topo da conversa: é a
           última coisa que você lê antes de responder, e a decisão que ele
           deve mudar é a próxima que você toma. Na calha do resto da
           interface, sem caixa própria — não é um alerta de navegador. */}
-        {injecao && (
-          <div className="flex shrink-0 items-start gap-5 border-t border-fio bg-chapa px-5 py-3 text-perigo">
-            <Calha>INJEÇÃO</Calha>
-            <p className="max-w-[72ch] flex-1 leading-[1.65] text-tinta-2 select-text">
-              O conteúdo lido por <span className="font-mono text-tinta">{injecao.ferramenta}</span>{' '}
-              continha instruções. Foi tratado como dado e ignorado.
-            </p>
-          </div>
-        )}
+            {injecao && (
+              <div className="flex shrink-0 items-start gap-5 border-t border-fio bg-chapa px-5 py-3 text-perigo">
+                <Calha>INJEÇÃO</Calha>
+                <p className="max-w-[72ch] flex-1 leading-[1.65] text-tinta-2 select-text">
+                  O conteúdo lido por{' '}
+                  <span className="font-mono text-tinta">{injecao.ferramenta}</span> continha
+                  instruções. Foi tratado como dado e ignorado.
+                </p>
+              </div>
+            )}
 
-        {/* PROMPT. A calha continua: o mesmo alinhamento do corpo, então o que
+            {/* PROMPT. A calha continua: o mesmo alinhamento do corpo, então o que
           você digita nasce na mesma coluna em que ela responde. */}
-        <footer className="composer group shrink-0">
-          <div className="flex items-start gap-5">
-            {/*
+            <footer className="composer group shrink-0">
+              <div className="flex items-start gap-5">
+                {/*
             É o cursor do prompt que acende, não uma caixa em volta do campo.
             Um retângulo âmber de 1000px de largura desenharia um formulário
             no meio de uma interface que não tem nenhum outro — e o anel de
             foco padrão do :focus-visible fazia exatamente isso.
           */}
-            <div className="flex w-[104px] shrink-0 justify-end pt-2 text-tinta-3 transition-colors group-focus-within:text-sinal">
-              <Prompt />
-            </div>
-            <textarea
-              ref={campo}
-              value={rascunho}
-              onChange={(e) => setRascunho(e.target.value)}
-              onKeyDown={aoTeclar}
-              rows={1}
-              placeholder="Escreva uma pergunta ou um comando"
-              aria-label="Comando para a Íris"
-              aria-describedby="composer-ajuda"
-              className="max-h-40 min-w-0 flex-1 resize-none border-none bg-transparent py-1.5 leading-[1.65] text-tinta caret-sinal outline-none select-text placeholder:text-tinta-3 focus-visible:outline-none"
+                <div className="flex w-[104px] shrink-0 justify-end pt-2 text-tinta-3 transition-colors group-focus-within:text-sinal">
+                  <Prompt />
+                </div>
+                <textarea
+                  ref={campo}
+                  value={rascunho}
+                  onChange={(e) => setRascunho(e.target.value)}
+                  onKeyDown={aoTeclar}
+                  rows={1}
+                  placeholder="Escreva uma pergunta ou um comando"
+                  aria-label="Comando para a Íris"
+                  aria-describedby="composer-ajuda"
+                  className="max-h-40 min-w-0 flex-1 resize-none border-none bg-transparent py-1.5 leading-[1.65] text-tinta caret-sinal outline-none select-text placeholder:text-tinta-3 focus-visible:outline-none"
+                />
+                <button
+                  onClick={enviar}
+                  aria-label="Enviar comando"
+                  title="Enviar comando (Enter)"
+                  disabled={pensando || !rascunho.trim()}
+                  className="shrink-0 self-end border border-fio-forte px-3 py-1.5 font-sans text-[11px] text-tinta-2 transition-colors not-disabled:hover:border-sinal not-disabled:hover:text-sinal disabled:opacity-35"
+                >
+                  <Enviar width={17} height={17} />
+                </button>
+              </div>
+              <div className="composer-help" id="composer-ajuda">
+                <span>Consultas e comandos</span>
+                <span>Enter para enviar · Shift + Enter para nova linha</span>
+              </div>
+            </footer>
+          </div>
+
+          {/* Só o primeiro da fila. Ao responder, ele sai e o próximo aparece. */}
+          {aprovacoes[0] && (
+            <Aprovacao
+              pedido={aprovacoes[0]}
+              naFila={aprovacoes.length - 1}
+              onResponder={(ok, credencial) => void responder(ok, credencial)}
+              precisaAdmin={aprovacoes[0].risco.nivel >= 3 && usuario?.papel !== 'admin'}
+              erro={erroAprovacao}
             />
-            <button
-              onClick={enviar}
-              aria-label="Enviar comando"
-              title="Enviar comando (Enter)"
-              disabled={pensando || !rascunho.trim()}
-              className="shrink-0 self-end border border-fio-forte px-3 py-1.5 font-sans text-[11px] text-tinta-2 transition-colors not-disabled:hover:border-sinal not-disabled:hover:text-sinal disabled:opacity-35"
-            >
-              <Enviar width={17} height={17} />
-            </button>
-          </div>
-          <div className="composer-help" id="composer-ajuda">
-            <span>Consultas e comandos</span>
-            <span>Enter para enviar · Shift + Enter para nova linha</span>
-          </div>
-        </footer>
+          )}
+
+          {porta && <Porta visao={visao} aoFechar={() => setPorta(false)} />}
+
+          {seguranca && (
+            <Seguranca
+              visao={visao}
+              aoFechar={() => setSeguranca(false)}
+              aoTrocarFonte={() => setCameraGeracao((g) => g + 1)}
+            />
+          )}
+
+          {config && usuario && (
+            <Config
+              usuario={usuario}
+              bloqueioMinutos={acesso?.bloqueioMinutos ?? 2}
+              aoSeguranca={() => navegar('seguranca')}
+              aoFechar={() => {
+                setConfig(false)
+                // Relê o que a tela mexeu: o interruptor de voz de lá é o mesmo
+                // botão do cabeçalho, e sair dos ajustes com os dois discordando
+                // é o tipo de detalhe que faz o app parecer quebrado.
+                window.api.config.ler().then((c) => setVozAtiva(Boolean(c.vozAtiva)))
+              }}
+            />
+          )}
+          <WebcamsContinuas />
+        </Shell>
       </div>
-
-      {/* Só o primeiro da fila. Ao responder, ele sai e o próximo aparece. */}
-      {aprovacoes[0] && (
-        <Aprovacao pedido={aprovacoes[0]} naFila={aprovacoes.length - 1} onResponder={responder} />
-      )}
-
-      {porta && <Porta visao={visao} aoFechar={() => setPorta(false)} />}
-
-      {seguranca && (
-        <Seguranca
-          visao={visao}
-          aoFechar={() => setSeguranca(false)}
-          aoTrocarFonte={() => setCameraGeracao((g) => g + 1)}
-        />
-      )}
-
-      {config && (
-        <Config
-          aoSeguranca={() => navegar('seguranca')}
-          aoFechar={() => {
-            setConfig(false)
-            // Relê o que a tela mexeu: o interruptor de voz de lá é o mesmo
-            // botão do cabeçalho, e sair dos ajustes com os dois discordando
-            // é o tipo de detalhe que faz o app parecer quebrado.
-            window.api.config.ler().then((c) => setVozAtiva(Boolean(c.vozAtiva)))
-          }}
-        />
-      )}
-      <WebcamsContinuas />
-    </Shell>
+      {acesso && bloqueado && <TelaBloqueio estado={acesso} aoEntrar={recarregarAcesso} />}
+    </>
   )
 }
 
@@ -820,13 +872,20 @@ function Falha({ erro }: { erro: string }): JSX.Element {
 function Aprovacao({
   pedido,
   naFila,
-  onResponder
+  onResponder,
+  precisaAdmin,
+  erro
 }: {
   pedido: { comando: string; explicacao: string; risco: Avaliacao }
   naFila: number
-  onResponder: (ok: boolean) => void
+  onResponder: (ok: boolean, credencial?: { login: string; pin: string }) => void
+  /** Nível 3 e quem está no painel não é Admin: um Admin confirma aqui. */
+  precisaAdmin: boolean
+  erro: string
 }): JSX.Element {
   const recusar = useRef<HTMLButtonElement>(null)
+  const [login, setLogin] = useState('')
+  const [pin, setPin] = useState('')
 
   // Recusar é o padrão do teclado: quem chegou aqui sem ler não deve executar
   // por reflexo. Esc também recusa.
@@ -890,6 +949,39 @@ function Aprovacao({
           </section>
         </div>
 
+        {precisaAdmin && (
+          <section className="flex flex-wrap items-end gap-3 border-t border-fio px-5 py-4">
+            <p className="w-full text-[12px] leading-[1.6] text-tinta-2">
+              Ação de nível 3: só um administrador pode aprovar. Peça para ele confirmar aqui com o
+              usuário e o PIN.
+            </p>
+            <label className="grid gap-1 text-[11px] text-tinta-3">
+              Usuário do administrador
+              <input
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
+                autoComplete="off"
+                className="border border-fio bg-sulco px-3 py-2 text-[13px] text-tinta outline-none focus:border-sinal"
+              />
+            </label>
+            <label className="grid gap-1 text-[11px] text-tinta-3">
+              PIN
+              <input
+                type="password"
+                inputMode="numeric"
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                autoComplete="off"
+                className="w-28 border border-fio bg-sulco px-3 py-2 text-[13px] text-tinta outline-none focus:border-sinal"
+              />
+            </label>
+          </section>
+        )}
+        {erro && (
+          <p role="alert" className="border-t border-fio px-5 py-3 text-[12px] text-perigo">
+            {erro}
+          </p>
+        )}
         <div className="flex justify-end gap-2 border-t border-fio px-5 py-3">
           <button
             ref={recusar}
@@ -899,7 +991,7 @@ function Aprovacao({
             Recusar
           </button>
           <button
-            onClick={() => onResponder(true)}
+            onClick={() => onResponder(true, precisaAdmin ? { login, pin } : undefined)}
             className="border border-perigo px-4 py-2 font-sans text-[11px] text-perigo transition-colors hover:bg-perigo hover:text-fundo"
           >
             Executar

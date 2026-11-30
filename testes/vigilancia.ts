@@ -5,6 +5,7 @@ import { writeFileSync } from 'fs'
 import { join } from 'path'
 import { randomBytes, createECDH } from 'crypto'
 import { VigiaMotor } from '../src/main/vigiaMotor'
+import { criarAdminInicial, sessaoCelular, VALIDADE_CELULAR } from '../src/main/acesso'
 import {
   horarioAtivo,
   pontoNaZona,
@@ -17,6 +18,13 @@ import type { QuadroCamera } from '../src/shared/cameras'
 
 app.setPath('userData', process.env.IRIS_TESTE_DIR!)
 app.disableHardwareAcceleration()
+// Este teste cria uma conta Admin: sem o banco isolado do vigilancia.cjs, ela
+// iria parar no banco de verdade e trancaria o app com uma senha de teste.
+if (!process.env.IRIS_BANCO && !process.env.IZZE_BANCO) {
+  console.error('Rode com npm run teste:vigilancia (banco isolado).')
+  app.exit(1)
+}
+
 void app.whenReady().then(async () => {
   let remoto: { parar: () => void } | null = null
   let win: BrowserWindow | null = null
@@ -297,7 +305,14 @@ void app.whenReady().then(async () => {
     remoto = acesso
     const ip = enderecosPrivados()[0]
     assert.ok(ip, 'Teste exige uma interface privada')
-    const pareamento = await acesso.abrir(ip)
+    // O QR é gerado por alguém: o celular entra com a conta de quem pareou.
+    const dono = criarAdminInicial({
+      nome: 'Admin Teste',
+      login: 'admin',
+      senha: 'senha1234',
+      pin: '1234'
+    })
+    const pareamento = await acesso.abrir(ip, dono.id)
     const origem = new URL(pareamento.url).origin
     const requisitar = (
       caminho: string,
@@ -340,6 +355,13 @@ void app.whenReady().then(async () => {
     assert.equal(login.status, 204)
     assert.match(login.headers['set-cookie']![0], /HttpOnly; Secure; SameSite=Strict/)
     const cookie = login.headers['set-cookie']![0].split(';')[0]
+    assert.notEqual(cookie.slice(5), token, 'Cada aparelho ganha um token próprio, não o link')
+    assert.match(login.headers['set-cookie']![0], /Max-Age=604800/, 'Sessão de 7 dias')
+    assert.equal(
+      sessaoCelular(cookie.slice(5), Date.now() + VALIDADE_CELULAR + 1),
+      null,
+      'Depois de 7 dias a sessão não vale mais'
+    )
     const lista = await requisitar('/estado', 'GET', cookie)
     assert.equal(JSON.parse(lista.body)[0].nome, 'Sala de teste')
     assert.ok(!lista.body.includes('fixture'), 'Dispositivo e endereços internos não são expostos')
@@ -437,7 +459,7 @@ void app.whenReady().then(async () => {
       'App pode parear pelo link depois de instalado'
     )
     acesso.revogar()
-    await acesso.abrir(ip)
+    await acesso.abrir(ip, dono.id)
     assert.equal(
       (await requisitar('/estado', 'GET', cookie)).status,
       403,

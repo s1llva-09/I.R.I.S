@@ -57,6 +57,6 @@ frequentes, não uma janela que fica aberta o dia inteiro.
 
 ## O que NÃO é
 
-- Não é multiusuário, não tem login, não tem onboarding, não tem configurações
-  em tela (tudo vive no `.env`).
+- Não é um sistema na nuvem: as contas (Admin, Morador, Convidado), o PIN do
+  painel e as permissões ficam neste PC, como as imagens. Ver docs/MELHORIAS.md.
 - Não é um chat de suporte: nada de avatar, bolha de balãozinho, "digitando…".

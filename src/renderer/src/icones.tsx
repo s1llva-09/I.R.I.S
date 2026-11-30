@@ -234,3 +234,12 @@ export function Colunas({ quantidade, ...props }: Props & { quantidade: number }
     </Base>
   )
 }
+
+export function Cadeado(props: Props): JSX.Element {
+  return (
+    <Base {...props}>
+      <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
+      <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+    </Base>
+  )
+}

@@ -36,9 +36,35 @@ import {
   eventosVigilancia,
   registrar,
   rostosCadastrados,
-  listarEventosPerimetro
+  listarEventosPerimetro,
+  salvarEventoPerimetro,
+  registrarAprovacao,
+  aprovacoesRecentes
 } from './banco'
 import { relatorioCsv } from './relatorio'
+import {
+  ajustarBloqueio,
+  bloquear,
+  confirmarAdmin,
+  criarAdminInicial,
+  criarUsuario,
+  desbloquearComPin,
+  entrarComSenha,
+  estadoAcesso,
+  exigir,
+  listarSessoesCelular,
+  listarUsuarios,
+  ouvirAcesso,
+  pode,
+  protegido,
+  registrarAtividade,
+  removerUsuario,
+  revogarSessaoCelular,
+  trocarCredencial,
+  usuarioAtual,
+  verificarOcioso,
+  type Usuario
+} from './acesso'
 import { iniciarFila, pararFila } from './fila'
 import { conectar, desconectarCamera, erroCamera, procurarCameras, testarEndereco } from './camera'
 import { abrirServidor, abrirServidorSeguro, fecharServidor } from './servidor'
@@ -397,24 +423,36 @@ function vigiar(l: Leitura): void {
 // Aprovações em aberto: id → resolve da Promise. Fica no escopo do módulo
 // porque a resposta chega num evento IPC separado, depois que o handler
 // que criou a Promise já retornou.
-const pendentes = new Map<string, (ok: boolean) => void>()
+// Guarda também o nível e quem pediu: nível 3 só fecha com um Admin, e toda
+// resposta vira uma linha em aprovacoes_assistente (quem pediu, quem aprovou).
+const pendentes = new Map<
+  string,
+  { resolver: (ok: boolean) => void; nivel: number; acao: string; solicitante: string }
+>()
 
 function registrarIPC(): void {
   ipcMain.handle('central:listar', () => central.listar())
   ipcMain.handle('central:salvar', (_e, camera: CameraSalva) => {
+    exigir('cameras.gerenciar')
     exigirDesarmado(camera.id)
     return central.salvar(camera)
   })
   ipcMain.handle('central:remover', (_e, id: string) => {
+    exigir('cameras.gerenciar')
     exigirDesarmado(id)
     return central.remover(id)
   })
-  ipcMain.handle('central:conectar', (_e, id: string) => central.conectar(id))
+  ipcMain.handle(
+    'central:conectar',
+    protegido('cameras.operar', (_e, id: string) => central.conectar(id))
+  )
   ipcMain.handle('central:parar', (_e, id: string) => {
+    exigir('cameras.operar')
     exigirDesarmado(id)
     return central.parar(id)
   })
   ipcMain.handle('central:pararTudo', () => {
+    exigir('protecao.armar')
     vigilancia.desarmar()
     central.pararTudo()
   })
@@ -427,35 +465,63 @@ function registrarIPC(): void {
     central.receberWebcam(id, sessao, jpeg)
   )
   ipcMain.handle('vigilancia:estado', () => vigilancia.estado())
-  ipcMain.handle('vigilancia:salvar', (_e, valor) => vigilancia.salvar(valor))
-  ipcMain.handle('vigilancia:armar', () => vigilancia.armar())
-  ipcMain.handle('vigilancia:desarmar', () => vigilancia.desarmar())
-  ipcMain.handle('vigilancia:limpar', () => vigilancia.limpar())
+  ipcMain.handle(
+    'vigilancia:salvar',
+    protegido('protecao.areas', (_e, valor) => vigilancia.salvar(valor))
+  )
+  ipcMain.handle(
+    'vigilancia:armar',
+    protegido('protecao.armar', () => vigilancia.armar())
+  )
+  ipcMain.handle(
+    'vigilancia:desarmar',
+    protegido('protecao.armar', () => vigilancia.desarmar())
+  )
+  ipcMain.handle(
+    'vigilancia:limpar',
+    protegido('eventos.apagar', () => vigilancia.limpar())
+  )
   /**
    * Relatório de eventos em CSV: os alertas do Fora de casa (dentro da
    * retenção configurada) e o histórico do reconhecimento, numa tabela só.
    * Quem escolhe onde salvar é o usuário; nada sai do PC sem ele pedir.
    */
   ipcMain.handle('vigilancia:exportar', async () => {
+    exigir('eventos.ver')
     const hoje = new Date().toISOString().slice(0, 10)
     const opcoes = {
       title: 'Exportar relatório de eventos',
       defaultPath: `iris-eventos-${hoje}.csv`,
       filters: [{ name: 'Planilha CSV', extensions: ['csv'] }]
     }
-    const escolha = janela ? await dialog.showSaveDialog(janela, opcoes) : await dialog.showSaveDialog(opcoes)
+    const escolha = janela
+      ? await dialog.showSaveDialog(janela, opcoes)
+      : await dialog.showSaveDialog(opcoes)
     if (escolha.canceled || !escolha.filePath) return { cancelado: true as const }
     const perimetro = listarEventosPerimetro(vigilancia.ajustes().retencaoDias)
     const visuais = eventosVisuais(200)
     await writeFile(escolha.filePath, relatorioCsv(perimetro, visuais), 'utf8')
     return { caminho: escolha.filePath, linhas: perimetro.length + visuais.length }
   })
-  ipcMain.handle('vigilancia:repetir', (_e, id: string) => vigilancia.repetir(id))
-  ipcMain.handle('vigilancia:testar', () => vigilancia.testar())
-  ipcMain.handle('vigilancia:removerCelular', (_e, id: string) => removerPush(id))
+  ipcMain.handle(
+    'vigilancia:repetir',
+    protegido('eventos.ver', (_e, id: string) => vigilancia.repetir(id))
+  )
+  ipcMain.handle(
+    'vigilancia:testar',
+    protegido('celular.parear', () => vigilancia.testar())
+  )
+  ipcMain.handle(
+    'vigilancia:removerCelular',
+    protegido('usuarios.gerenciar', (_e, id: string) => removerPush(id))
+  )
   ipcMain.handle('vigilancia:enderecos', enderecosPrivados)
-  ipcMain.handle('vigilancia:abrirCelular', (_e, ip: string) => remoto.abrir(ip))
+  // O celular pareado fica ligado a quem gerou o QR: é a conta dele que entra.
+  ipcMain.handle('vigilancia:abrirCelular', (_e, ip: string) =>
+    remoto.abrir(ip, exigir('celular.parear').id)
+  )
   ipcMain.handle('vigilancia:revogarCelular', () => {
+    exigir('usuarios.gerenciar')
     vigilancia.cancelarAlertas('Acessos ao celular revogados.')
     remoto.revogar()
   })
@@ -488,6 +554,7 @@ function registrarIPC(): void {
   ipcMain.handle('gatilhos:lista', () => GATILHOS.map((g) => g.nome))
 
   ipcMain.handle('config:gravar', (_e, chave: string, valor: unknown) => {
+    exigir('ajustes')
     // O cast é a fronteira: o renderer manda string de um <input>, e o
     // `gravar` é quem sabe o tipo de cada chave. Validar de novo aqui seria
     // duplicar o esquema do config.ts em outro arquivo.
@@ -507,10 +574,60 @@ function registrarIPC(): void {
     return true
   })
 
-  ipcMain.on('aprovacao:resposta', (_e, id: string, ok: boolean) => {
-    pendentes.get(id)?.(ok)
-    pendentes.delete(id)
-  })
+  /**
+   * A resposta ao pedido de aprovação. Nível 3 só fecha com um Admin: a própria
+   * sessão, se quem está no painel é Admin, ou um Admin que confirma ali com
+   * usuário e PIN. Credencial errada devolve o erro e o pedido continua aberto.
+   */
+  ipcMain.handle(
+    'aprovacao:responder',
+    (_e, id: string, ok: boolean, credencial?: { login: string; pin: string }) => {
+      const p = pendentes.get(id)
+      if (!p) return { ok: false, erro: 'Este pedido já expirou.' }
+      let aprovador: Usuario | null = null
+      if (ok) {
+        try {
+          aprovador = p.nivel >= 3 ? confirmarAdmin(credencial) : exigir('assistente.usar')
+        } catch (e) {
+          return { ok: false, erro: (e as Error).message }
+        }
+      }
+      pendentes.delete(id)
+      registrarAprovacao({
+        id,
+        acao: p.acao,
+        nivel: p.nivel,
+        solicitado_por: p.solicitante,
+        aprovado_por: aprovador?.login ?? null,
+        status: ok ? 'aprovada' : 'recusada'
+      })
+      p.resolver(ok)
+      return { ok: true }
+    }
+  )
+
+  // ---- acesso: login, PIN, usuários e aparelhos (MELHORIAS, etapas 1 e 2)
+  ipcMain.handle('acesso:estado', () => estadoAcesso())
+  ipcMain.handle('acesso:configurar', (_e, dados) => criarAdminInicial(dados))
+  ipcMain.handle('acesso:entrar', (_e, login: string, senha: string) =>
+    entrarComSenha(login, senha)
+  )
+  ipcMain.handle('acesso:desbloquear', (_e, id: string, pin: string) => desbloquearComPin(id, pin))
+  ipcMain.handle('acesso:bloquear', () => bloquear())
+  ipcMain.on('acesso:atividade', () => registrarAtividade())
+  ipcMain.handle('acesso:usuarios', () => listarUsuarios())
+  ipcMain.handle('acesso:criarUsuario', (_e, dados) => criarUsuario(dados))
+  ipcMain.handle('acesso:removerUsuario', (_e, id: string) => removerUsuario(id))
+  ipcMain.handle('acesso:trocar', (_e, tipo: 'senha' | 'pin', atual: string, nova: string) =>
+    trocarCredencial(tipo, atual, nova)
+  )
+  ipcMain.handle('acesso:sessoes', () => listarSessoesCelular())
+  ipcMain.handle('acesso:revogarSessao', (_e, id: string) => revogarSessaoCelular(id))
+  ipcMain.handle('acesso:bloqueioMinutos', (_e, minutos: number) => ajustarBloqueio(minutos))
+  ipcMain.handle(
+    'acesso:aprovacoes',
+    protegido('usuarios.gerenciar', () => aprovacoesRecentes())
+  )
 
   // splice esvazia e devolve na mesma operação: se o renderer recarregar no
   // meio (F5 em dev), o pior caso é perder um aviso da tela — ele continua
@@ -519,7 +636,9 @@ function registrarIPC(): void {
 
   // O único julgamento que a Íris não consegue fazer sozinha: se o aviso
   // valeu a interrupção.
-  ipcMain.on('gatilhos:rotular', (_e, id: number, util: boolean) => rotular(id, util))
+  ipcMain.on('gatilhos:rotular', (_e, id: number, util: boolean) => {
+    if (usuarioAtual() && pode(usuarioAtual()!.papel, 'assistente.usar')) rotular(id, util)
+  })
 
   /**
    * ipcMain.handle = o renderer chama e espera uma Promise.
@@ -530,6 +649,12 @@ function registrarIPC(): void {
    * (Era isso que causava "eventos.aoReceberTexto is not a function".)
    */
   ipcMain.handle('chat:enviar', async (evento, historico: ChatCompletionMessageParam[]) => {
+    let solicitante: Usuario
+    try {
+      solicitante = exigir('assistente.usar')
+    } catch (erro) {
+      return { ok: false, erro: (erro as Error).message }
+    }
     conversando = true
     try {
       const completo = await conversar(historico, {
@@ -548,13 +673,28 @@ function registrarIPC(): void {
         aoPedirAprovacao: (nome, args, risco) =>
           new Promise<boolean>((resolve) => {
             const id = randomUUID()
-            pendentes.set(id, resolve)
+            const acao = `${nome} ${args}`
+            pendentes.set(id, {
+              resolver: resolve,
+              nivel: risco.nivel,
+              acao,
+              solicitante: solicitante.login
+            })
             evento.sender.send('aprovacao:pedido', id, nome, args, risco)
 
             // Sem timeout, uma janela fechada no meio trava o loop pra
             // sempre. O delete devolve false só se ninguém respondeu antes.
             setTimeout(() => {
-              if (pendentes.delete(id)) resolve(false)
+              if (!pendentes.delete(id)) return
+              registrarAprovacao({
+                id,
+                acao,
+                nivel: risco.nivel,
+                solicitado_por: solicitante.login,
+                aprovado_por: null,
+                status: 'expirada'
+              })
+              resolve(false)
             }, 120000)
           })
       })
@@ -603,10 +743,12 @@ function registrarIPC(): void {
   })
   ipcMain.handle('seguranca:visuais', () => eventosVisuais())
   ipcMain.handle('seguranca:limpar', (_e, tipo: 'imagens' | 'historico') => {
+    exigir('eventos.apagar')
     limparSeguranca(tipo)
     ultimoEstadoVisual = ''
   })
   ipcMain.handle('seguranca:privacidade', () => {
+    exigir('privacidade')
     vigilancia.privacidade()
     central.pararTudo()
     janela?.webContents.send('central:pausar')
@@ -621,10 +763,16 @@ function registrarIPC(): void {
     rostosCadastrados().map((r) => ({ nome: r.nome, criado_em: r.criado_em }))
   )
   ipcMain.handle('rostos:galeria', () => rostosCadastrados())
-  ipcMain.handle('rostos:cadastrar', (_e, nome: string, descritor: number[]) =>
-    cadastrarRosto(nome, descritor)
+  ipcMain.handle(
+    'rostos:cadastrar',
+    protegido('rostos.cadastrar', (_e, nome: string, descritor: number[]) =>
+      cadastrarRosto(nome, descritor)
+    )
   )
-  ipcMain.handle('rostos:esquecer', (_e, nome: string) => esquecerRosto(nome))
+  ipcMain.handle(
+    'rostos:esquecer',
+    protegido('rostos.cadastrar', (_e, nome: string) => esquecerRosto(nome))
+  )
 
   /**
    * A câmera da porta. O main lê o MJPEG e empurra cada quadro como JPEG
@@ -633,6 +781,7 @@ function registrarIPC(): void {
    * pixels quando a imagem vinha direto da rede.
    */
   ipcMain.handle('camera:conectar', (e, url: string) => {
+    exigir('cameras.operar')
     conectar(url, (jpeg) => {
       if (!e.sender.isDestroyed()) e.sender.send('camera:frame', jpeg)
     })
@@ -647,8 +796,14 @@ function registrarIPC(): void {
 
   // A varredura demora segundos e é o main que tem socket cru: o renderer
   // só espera. Sem handler próprio, a UI teria que sondar.
-  ipcMain.handle('camera:procurar', () => procurarCameras())
-  ipcMain.handle('camera:testar', (_e, alvo: string) => testarEndereco(alvo))
+  ipcMain.handle(
+    'camera:procurar',
+    protegido('cameras.operar', () => procurarCameras())
+  )
+  ipcMain.handle(
+    'camera:testar',
+    protegido('cameras.operar', (_e, alvo: string) => testarEndereco(alvo))
+  )
 
   /**
    * O QR que o celular lê pra virar a câmera da porta.
@@ -657,14 +812,15 @@ function registrarIPC(): void {
    * MJPEG — `camera:frame`. Fotos avulsas levam uma marca para permanecer
    * no visor, sem expirar como vídeo nem serem apresentadas como ao vivo.
    */
-  ipcMain.handle('camera:qr', (e, seguro = false) =>
-    (seguro ? abrirServidorSeguro : abrirServidor)(
+  ipcMain.handle('camera:qr', (e, seguro = false) => {
+    exigir('cameras.operar')
+    return (seguro ? abrirServidorSeguro : abrirServidor)(
       (jpeg, foto) => {
         if (!e.sender.isDestroyed()) e.sender.send('camera:frame', jpeg, foto === true)
       },
       () => leituraAtual()
     )
-  )
+  })
 
   /**
    * O resultado da bancada de reconhecimento vai pro MESMO lugar dos outros
@@ -673,6 +829,7 @@ function registrarIPC(): void {
    * quem está escrevendo, não o meu.
    */
   ipcMain.handle('seguranca:salvarMedicao', async (_e, dados: unknown) => {
+    exigir('ajustes')
     const dir = join(app.getAppPath(), 'testes', 'resultados')
     await mkdir(dir, { recursive: true })
     const arquivo = join(dir, `facial_${Date.now()}.json`)
@@ -711,6 +868,25 @@ app.whenReady().then(() => {
 
   registrarIPC()
   vigilancia.iniciar()
+  ouvirAcesso({
+    aoMudar: () => janela?.webContents.send('acesso:mudou'),
+    // 5 erros de PIN ou senha: vira evento de sistema, que entra no histórico,
+    // no relatório e na fila de alertas dos celulares pareados.
+    aoAlertar: (texto) => {
+      salvarEventoPerimetro({
+        id: randomUUID(),
+        momento: Date.now(),
+        cameraId: 'painel',
+        camera: 'Painel',
+        tipo: 'sistema',
+        texto,
+        entrega: 'pendente'
+      })
+      new Notification({ title: 'I.R.I.S · Painel', body: texto }).show()
+    }
+  })
+  // O painel bloqueia sozinho depois do tempo sem uso (padrão 2 minutos).
+  setInterval(() => verificarOcioso(), 10_000)
   void remoto
     .restaurar()
     .catch(() => console.warn('Reabra o acesso ao celular no painel de segurança.'))

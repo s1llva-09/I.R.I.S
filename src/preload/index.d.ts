@@ -98,7 +98,51 @@ declare global {
       aoPedirAprovacao: (
         cb: (id: string, nome: string, args: string, risco: Avaliacao) => void
       ) => () => void
-      responderAprovacao: (id: string, ok: boolean) => void
+      responderAprovacao: (
+        id: string,
+        ok: boolean,
+        credencial?: { login: string; pin: string }
+      ) => Promise<{ ok: boolean; erro?: string }>
+      acesso: {
+        estado: () => Promise<EstadoAcesso>
+        configurar: (dados: {
+          nome: string
+          login: string
+          senha: string
+          pin: string
+        }) => Promise<UsuarioAcesso>
+        entrar: (login: string, senha: string) => Promise<UsuarioAcesso>
+        desbloquear: (id: string, pin: string) => Promise<UsuarioAcesso>
+        bloquear: () => Promise<void>
+        atividade: () => void
+        usuarios: () => Promise<(UsuarioAcesso & { criadoEm: number })[]>
+        criarUsuario: (dados: {
+          nome: string
+          login: string
+          senha: string
+          pin: string
+          papel: PapelAcesso
+        }) => Promise<UsuarioAcesso>
+        removerUsuario: (id: string) => Promise<void>
+        trocar: (tipo: 'senha' | 'pin', atual: string, nova: string) => Promise<void>
+        sessoes: () => Promise<
+          { id: string; usuario: string; dispositivo: string; criadaEm: number; expiraEm: number }[]
+        >
+        revogarSessao: (id: string) => Promise<void>
+        bloqueioMinutos: (minutos: number) => Promise<void>
+        aprovacoes: () => Promise<
+          {
+            id: string
+            acao: string
+            nivel: number
+            solicitado_por: string | null
+            aprovado_por: string | null
+            status: string
+            criado_em: number
+          }[]
+        >
+        aoMudar: (cb: () => void) => () => void
+      }
       config: {
         ler: () => Promise<Record<string, unknown>>
         gravar: (chave: string, valor: unknown) => Promise<boolean>

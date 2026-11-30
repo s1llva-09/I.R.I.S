@@ -1,5 +1,6 @@
 import { useEffect, useState, type JSX, type ReactNode } from 'react'
 import { Escudo, Seta } from './icones'
+import { SecaoConta, SecaoUsuarios } from './Acesso'
 
 /**
  * A tela que tira as chaves do .env (I.1).
@@ -17,22 +18,29 @@ type Cfg = Record<string, unknown>
 
 export default function Config({
   aoFechar,
-  aoSeguranca
+  aoSeguranca,
+  usuario,
+  bloqueioMinutos
 }: {
   aoFechar: () => void
   aoSeguranca: () => void
+  usuario: UsuarioAcesso
+  bloqueioMinutos: number
 }): JSX.Element {
+  // Os ajustes são do Admin (o main recusa os outros); todo mundo tem a própria conta.
+  const admin = usuario.papel === 'admin'
   const [cfg, setCfg] = useState<Cfg | null>(null)
   const [gatilhos, setGatilhos] = useState<string[]>([])
   const [salvo, setSalvo] = useState('')
   const [erro, setErro] = useState('')
 
   useEffect(() => {
+    if (!admin) return
     window.api.config.ler().then(setCfg)
     // A lista vem do main: os gatilhos que existem de verdade, não uma cópia
     // escrita aqui que envelhece no primeiro gatilho novo.
     window.api.config.gatilhos().then(setGatilhos)
-  }, [])
+  }, [admin])
 
   async function alterar(chave: string, valor: unknown): Promise<void> {
     try {
@@ -45,6 +53,28 @@ export default function Config({
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível salvar a configuração.')
     }
+  }
+
+  if (!admin) {
+    return (
+      <div className="settings-page absolute inset-0 z-40 overflow-y-auto px-7 py-7">
+        <div className="mx-auto max-w-lg space-y-6 pb-10">
+          <div className="settings-heading flex items-center justify-between border-b border-fio pb-5">
+            <div>
+              <h2 className="font-mono text-[12px] font-semibold text-sinal">Configurações</h2>
+              <p>Os ajustes da central são do administrador. Aqui você cuida da sua conta.</p>
+            </div>
+            <button
+              onClick={aoFechar}
+              className="font-sans text-[12px] text-tinta-3 transition-colors hover:text-tinta"
+            >
+              Fechar
+            </button>
+          </div>
+          <SecaoConta usuario={usuario} />
+        </div>
+      </div>
+    )
   }
 
   if (!cfg) {
@@ -78,6 +108,8 @@ export default function Config({
           <aside className="settings-index">
             <nav aria-label="Seções das configurações">
               {[
+                ['ajustes-acesso', 'Usuários e acesso'],
+                ['ajustes-conta', 'Minha conta'],
                 ['ajustes-conexao', 'Conexão e modelos'],
                 ['ajustes-uso', 'Uso e segurança'],
                 ['ajustes-voz', 'Voz'],
@@ -116,6 +148,8 @@ export default function Config({
                 e será armazenada com criptografia neste computador.
               </p>
             )}
+            <SecaoUsuarios usuario={usuario} bloqueioMinutos={bloqueioMinutos} />
+            <SecaoConta usuario={usuario} />
             <section
               className="settings-group"
               id="ajustes-conexao"

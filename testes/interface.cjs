@@ -555,6 +555,51 @@ if (!process.versions.electron) {
       (s) => s.selected.includes('Assistente'),
       false
     )
+    // ---- Acesso: painel bloqueado mostra as câmeras, mas nada responde
+    win.setContentSize(1380, 900)
+    await waitFor('window.innerWidth === 1380', 'wide viewport for access')
+    await evaluate(`document.querySelector('.nav-item').click()`)
+    await evaluate(`window.__uiTest.acesso({ bloqueado: true })`)
+    await waitFor(`!!document.querySelector('.acesso-bloqueio')`, 'lock screen')
+    assert.equal(
+      await evaluate(`!!document.querySelector('.app-shell')?.closest('[inert]')`),
+      true,
+      'app inteiro inerte por trás da tela bloqueada'
+    )
+    assert.equal(
+      await evaluate(`getComputedStyle(document.querySelector('.security-dashboard')).visibility`),
+      'visible',
+      'a central continua visível atrás do bloqueio'
+    )
+    await check('acesso-bloqueado', 1380, 900, (s) => s.text.includes('Painel bloqueado'))
+    // PIN errado mostra o motivo e mantém bloqueado; o certo libera
+    await evaluate(`(() => {
+      const i = document.querySelector('.acesso-painel input[type=password]');
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(i, '0000'); i.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('.acesso-principal').click();
+    })()`)
+    await waitFor(`document.querySelector('.acesso-erro')?.textContent === 'PIN incorreto.'`, 'wrong pin message')
+    await evaluate(`(() => {
+      const i = document.querySelector('.acesso-painel input[type=password]');
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(i, '1234'); i.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('.acesso-principal').click();
+    })()`)
+    await waitFor(`!document.querySelector('.acesso-bloqueio')`, 'unlocked')
+    assert.equal(await evaluate(`!!document.querySelector('[inert]')`), false, 'desbloqueado volta a responder')
+    // Gestão de usuários nas configurações (Admin)
+    await evaluate(`document.querySelector('.nav-settings').click()`)
+    await waitFor(`!!document.getElementById('ajustes-acesso')`, 'users section')
+    await evaluate(`document.getElementById('ajustes-acesso').scrollIntoView()`)
+    await check('acesso-usuarios', 1380, 900, (s) => s.text.includes('Usuários e acesso'))
+    // Primeiro uso: sem conta, só a criação do Admin aparece
+    await evaluate(`window.__uiTest.acesso({ configurado: false, bloqueado: true, usuario: null })`)
+    await waitFor(`!!document.querySelector('.acesso-inicio')`, 'first run setup')
+    assert.equal(await evaluate(`!!document.querySelector('.app-shell')`), false, 'nada da central antes do Admin')
+    await check('acesso-primeiro-uso', 1380, 900, (s) => s.text.includes('Configure a central'))
+    await evaluate(`window.__uiTest.acesso({ configurado: true, bloqueado: false, usuario: { id: 'u-admin', nome: 'Pablo Junior', login: 'pablo', papel: 'admin' } })`)
+
     assert.deepEqual(failures, [], `Runtime errors: ${failures.join('; ')}`)
     const report = {
       passed: results.length,
