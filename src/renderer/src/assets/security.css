@@ -39,6 +39,15 @@
   color: var(--color-tinta);
   background: #152a3b;
 }
+.security-section-nav button.ativa {
+  color: var(--color-sobre-sinal);
+  background: var(--color-sinal);
+  font-weight: 600;
+}
+.security-section-nav button.ativa:hover {
+  color: var(--color-sobre-sinal);
+  background: #6ae8f6;
+}
 #seguranca-reconhecimento,
 #atividade-titulo {
   scroll-margin-top: 20px;
@@ -1252,8 +1261,8 @@
   padding: 16px 18px 15px;
   border: 1px solid var(--color-fio);
   border-radius: 14px;
-  background: linear-gradient(180deg, rgb(234 242 247 / 0.025), transparent 60%),
-    var(--color-chapa);
+  background:
+    linear-gradient(180deg, rgb(234 242 247 / 0.025), transparent 60%), var(--color-chapa);
   overflow: hidden;
 }
 /* O fio de cor no topo diz o estado sem depender só do texto, e sem gritar. */
@@ -1314,8 +1323,8 @@
 .security-panel {
   border-color: var(--color-fio);
   border-radius: 16px;
-  background: linear-gradient(180deg, rgb(234 242 247 / 0.02), transparent 120px),
-    var(--color-chapa);
+  background:
+    linear-gradient(180deg, rgb(234 242 247 / 0.02), transparent 120px), var(--color-chapa);
 }
 .security-button {
   transition:

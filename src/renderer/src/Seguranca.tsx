@@ -95,6 +95,8 @@ function lerDecisao(json: string): Avaliacao | null {
   }
 }
 
+type AbaSeg = 'cameras' | 'grupos' | 'protecao' | 'reconhecimento' | 'eventos'
+
 export default function Seguranca({
   visao,
   aoFechar,
@@ -134,6 +136,9 @@ export default function Seguranca({
     impressao?: string
   } | null>(null)
   const [fontesAbertas, setFontesAbertas] = useState(false)
+  // Abas: a página mostra uma seção por vez em vez de empilhar tudo no scroll.
+  // O resumo (5 cartões) e os avisos ficam sempre visíveis no topo.
+  const [aba, setAba] = useState<AbaSeg>('cameras')
   const [abaEventos, setAbaEventos] = useState<'alarmes' | 'decisoes'>('alarmes')
   const fontes = useRef<HTMLDetailsElement>(null)
   const painelCamera = useRef<HTMLElement>(null)
@@ -265,6 +270,7 @@ export default function Seguranca({
     })
   }
   const abrirFontes = (): void => {
+    setAba('reconhecimento')
     setFontesAbertas(true)
     window.requestAnimationFrame(() =>
       fontes.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -435,218 +441,193 @@ export default function Seguranca({
         </div>
       </div>
 
-      <nav className="security-section-nav" aria-label="Seções da central de segurança">
-        {[
-          ['seguranca-cameras', 'Câmeras'],
-          ['seguranca-grupos', 'Grupos'],
-          ['seguranca-protecao', 'Fora de casa'],
-          ['seguranca-reconhecimento', 'Reconhecimento'],
-          ['atividade-titulo', 'Eventos']
-        ].map(([id, titulo]) => (
+      <nav
+        className="security-section-nav"
+        role="tablist"
+        aria-label="Seções da central de segurança"
+      >
+        {(
+          [
+            ['cameras', 'Câmeras'],
+            ['grupos', 'Grupos'],
+            ['protecao', 'Fora de casa'],
+            ['reconhecimento', 'Reconhecimento'],
+            ['eventos', 'Eventos']
+          ] as [AbaSeg, string][]
+        ).map(([id, titulo]) => (
           <button
             key={id}
-            onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start' })}
+            role="tab"
+            aria-selected={aba === id}
+            className={aba === id ? 'ativa' : ''}
+            onClick={() => setAba(id)}
           >
             {titulo}
           </button>
         ))}
-        <button onClick={abrirFontes}>Conexões</button>
       </nav>
       <ResumoSeguranca />
-      <CentralCameras />
-      <GruposCameras />
-      <VigilanciaPainel />
-      <div id="seguranca-reconhecimento" className="security-section-heading">
-        <div>
-          <h2>Reconhecimento facial</h2>
-          <p>Cadastro e análise da fonte selecionada no visor.</p>
-        </div>
-        <div className="security-heading-actions">
-          {' '}
-          <button
-            className={`security-button ${ligada ? '' : 'security-button-primary'}`}
-            disabled={!!ocupado || !configPronta}
-            onClick={alternarSensor}
-          >
-            <Icone nome="camera" />{' '}
-            {ocupado === 'sensor' ? 'Atualizando…' : ligada ? 'Pausar sensor' : 'Ativar câmera'}
-          </button>
-        </div>
+      <div hidden={aba !== 'cameras'}>
+        <CentralCameras />
       </div>
-      <div className="security-metrics" aria-label="Resumo do monitoramento">
-        {[
-          {
-            icon: 'camera' as const,
-            label: 'Fonte do reconhecimento',
-            value: sinal ? '1' : '0',
-            detail: sinal ? fonteNome : 'Nenhuma imagem disponível',
-            color: 'cyan'
-          },
-          {
-            icon: 'people' as const,
-            label: 'Rostos detectados',
-            value: analiseAtual ? String(visao.rostos) : '—',
-            detail: analiseAtual ? 'Na leitura mais recente' : 'Aguardando análise',
-            color: 'purple'
-          },
-          {
-            icon: 'shield' as const,
-            label: 'Pessoas autorizadas',
-            value: dados ? String(dados.rostos.length) : '—',
-            detail: 'Cadastros salvos neste dispositivo',
-            color: 'green'
-          },
-          {
-            icon: 'pulse' as const,
-            label: 'Alarmes recentes',
-            value: dados ? String(dados.alarmes.length) : '—',
-            detail: 'Últimos registros · até 10 eventos',
-            color: 'amber'
-          }
-        ].map((metrica) => (
-          <div className={`security-metric security-accent-${metrica.color}`} key={metrica.label}>
-            <div className="security-metric-top">
-              <span>{metrica.label}</span>
-              <Icone nome={metrica.icon} />
-            </div>
-            <strong>{metrica.value}</strong>
-            <p title={metrica.detail}>{metrica.detail}</p>
+      <div hidden={aba !== 'grupos'}>
+        <GruposCameras />
+      </div>
+      <div hidden={aba !== 'protecao'}>
+        <VigilanciaPainel />
+      </div>
+      <div hidden={aba !== 'reconhecimento'}>
+        <div id="seguranca-reconhecimento" className="security-section-heading">
+          <div>
+            <h2>Reconhecimento facial</h2>
+            <p>Cadastro e análise da fonte selecionada no visor.</p>
           </div>
-        ))}
-      </div>
+          <div className="security-heading-actions">
+            {' '}
+            <button
+              className={`security-button ${ligada ? '' : 'security-button-primary'}`}
+              disabled={!!ocupado || !configPronta}
+              onClick={alternarSensor}
+            >
+              <Icone nome="camera" />{' '}
+              {ocupado === 'sensor' ? 'Atualizando…' : ligada ? 'Pausar sensor' : 'Ativar câmera'}
+            </button>
+          </div>
+        </div>
 
-      <div className="security-monitor-grid">
-        <section
-          ref={painelCamera}
-          className={`security-panel security-camera-panel ${arrastando ? 'is-dragging' : ''}`}
-          aria-labelledby="camera-titulo"
-          onDragOver={(e) => {
-            e.preventDefault()
-            if (!ocupado && configPronta) setArrastando(true)
-          }}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastando(false)
-          }}
-          onDrop={(e) => {
-            e.preventDefault()
-            setArrastando(false)
-            if (ocupado || !configPronta) return
-            if (e.dataTransfer.files.length !== 1) {
-              setEstado('Arraste uma foto por vez para o visor.')
-              setErroAcao(true)
-              return
-            }
-            carregarFoto(e.dataTransfer.files[0])
-          }}
-        >
-          <div className="security-panel-heading">
-            <div className="security-heading-with-icon">
-              <Icone nome="camera" />
+        <div className="security-monitor-grid">
+          <section
+            ref={painelCamera}
+            className={`security-panel security-camera-panel ${arrastando ? 'is-dragging' : ''}`}
+            aria-labelledby="camera-titulo"
+            onDragOver={(e) => {
+              e.preventDefault()
+              if (!ocupado && configPronta) setArrastando(true)
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastando(false)
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              setArrastando(false)
+              if (ocupado || !configPronta) return
+              if (e.dataTransfer.files.length !== 1) {
+                setEstado('Arraste uma foto por vez para o visor.')
+                setErroAcao(true)
+                return
+              }
+              carregarFoto(e.dataTransfer.files[0])
+            }}
+          >
+            <div className="security-panel-heading">
+              <div className="security-heading-with-icon">
+                <Icone nome="camera" />
+                <div>
+                  <h2 id="camera-titulo">Visão do ambiente</h2>
+                  <p>{fonteNome}</p>
+                </div>
+              </div>
+              <span className={`security-badge ${sinal ? 'security-badge-cyan' : ''}`}>
+                <i />{' '}
+                {sinal
+                  ? sensor.fonte === 'teste'
+                    ? 'FOTO DE TESTE'
+                    : 'SINAL RECEBIDO'
+                  : 'SEM SINAL'}
+              </span>
+            </div>
+            <div className="security-source-actions">
+              <button
+                type="button"
+                className="security-button"
+                disabled={!!ocupado || !configPronta}
+                onClick={() => entradaFoto.current?.click()}
+              >
+                <Icone nome="camera" />
+                {ocupado === 'foto' ? 'Carregando foto…' : 'Adicionar foto'}
+              </button>
+              <button
+                type="button"
+                className="security-button security-button-quiet"
+                onClick={abrirFontes}
+              >
+                Usar celular <Icone nome="arrow" />
+              </button>
+              <span>{arrastando ? 'Solte a foto aqui' : 'ou arraste uma foto para o visor'}</span>
+            </div>
+            {erroAcao && estado && (
+              <p className="security-source-error" role="alert">
+                {estado}
+              </p>
+            )}
+            <div className="security-camera-feed">
+              <Visor ativo={ligada} alerta={alerta} />
+            </div>
+            <div className="security-camera-footer">
+              <span>
+                <Icone nome="shield" /> Análise local · sem gravação de vídeo
+              </span>
+              <button onClick={abrirFontes}>
+                Gerenciar fontes <Icone nome="settings" />
+              </button>
+            </div>
+          </section>
+
+          <section className="security-panel security-analysis" aria-labelledby="analise-titulo">
+            <div className="security-panel-heading">
+              <div className="security-heading-with-icon">
+                <Icone nome="pulse" />
+                <h2 id="analise-titulo">Análise do ambiente</h2>
+              </div>
+              <span className="security-micro-label">Local</span>
+            </div>
+            <div className="security-analysis-copy" aria-live="polite">
+              <span className={`security-status ${alerta ? 'is-alert' : ''}`}>
+                <i />
+                {alerta ? 'Atenção necessária' : estadoNome}
+              </span>
+              <h3>{analiseTitulo}</h3>
+              <p>{analiseTexto}</p>
+            </div>
+            <div className="security-analysis-details">
               <div>
-                <h2 id="camera-titulo">Visão do ambiente</h2>
-                <p>{fonteNome}</p>
+                <span>Reconhecimento facial</span>
+                <strong>{statusModelos}</strong>
+              </div>
+              <div>
+                <span>Última análise</span>
+                <strong>
+                  {idadeAnalise === null
+                    ? 'Aguardando'
+                    : idadeAnalise < 2
+                      ? 'Agora'
+                      : `Há ${idadeAnalise}s`}
+                </strong>
+              </div>
+              <div>
+                <span>Tempo de processamento</span>
+                <strong>
+                  {sensor.duracaoAnaliseMs === null
+                    ? '—'
+                    : `${Math.round(sensor.duracaoAnaliseMs)} ms`}
+                </strong>
+              </div>
+              <div>
+                <span>Resolução da imagem</span>
+                <strong>
+                  {sinal && sensor.largura ? `${sensor.largura} × ${sensor.altura}` : '—'}
+                </strong>
               </div>
             </div>
-            <span className={`security-badge ${sinal ? 'security-badge-cyan' : ''}`}>
-              <i />{' '}
-              {sinal
-                ? sensor.fonte === 'teste'
-                  ? 'FOTO DE TESTE'
-                  : 'SINAL RECEBIDO'
-                : 'SEM SINAL'}
-            </span>
-          </div>
-          <div className="security-source-actions">
-            <button
-              type="button"
-              className="security-button"
-              disabled={!!ocupado || !configPronta}
-              onClick={() => entradaFoto.current?.click()}
-            >
-              <Icone nome="camera" />
-              {ocupado === 'foto' ? 'Carregando foto…' : 'Adicionar foto'}
-            </button>
-            <button
-              type="button"
-              className="security-button security-button-quiet"
-              onClick={abrirFontes}
-            >
-              Usar celular <Icone nome="arrow" />
-            </button>
-            <span>{arrastando ? 'Solte a foto aqui' : 'ou arraste uma foto para o visor'}</span>
-          </div>
-          {erroAcao && estado && (
-            <p className="security-source-error" role="alert">
-              {estado}
-            </p>
-          )}
-          <div className="security-camera-feed">
-            <Visor ativo={ligada} alerta={alerta} />
-          </div>
-          <div className="security-camera-footer">
-            <span>
-              <Icone nome="shield" /> Análise local · sem gravação de vídeo
-            </span>
-            <button onClick={abrirFontes}>
-              Gerenciar fontes <Icone nome="settings" />
-            </button>
-          </div>
-        </section>
-
-        <section className="security-panel security-analysis" aria-labelledby="analise-titulo">
-          <div className="security-panel-heading">
-            <div className="security-heading-with-icon">
-              <Icone nome="pulse" />
-              <h2 id="analise-titulo">Análise do ambiente</h2>
+            <div className="security-privacy-note">
+              <Icone nome="shield" />
+              <p>
+                Comparação facial neste computador. Os rostos cadastrados podem ser removidos a
+                qualquer momento.
+              </p>
             </div>
-            <span className="security-micro-label">Local</span>
-          </div>
-          <div className="security-analysis-copy" aria-live="polite">
-            <span className={`security-status ${alerta ? 'is-alert' : ''}`}>
-              <i />
-              {alerta ? 'Atenção necessária' : estadoNome}
-            </span>
-            <h3>{analiseTitulo}</h3>
-            <p>{analiseTexto}</p>
-          </div>
-          <div className="security-analysis-details">
-            <div>
-              <span>Reconhecimento facial</span>
-              <strong>{statusModelos}</strong>
-            </div>
-            <div>
-              <span>Última análise</span>
-              <strong>
-                {idadeAnalise === null
-                  ? 'Aguardando'
-                  : idadeAnalise < 2
-                    ? 'Agora'
-                    : `Há ${idadeAnalise}s`}
-              </strong>
-            </div>
-            <div>
-              <span>Tempo de processamento</span>
-              <strong>
-                {sensor.duracaoAnaliseMs === null
-                  ? '—'
-                  : `${Math.round(sensor.duracaoAnaliseMs)} ms`}
-              </strong>
-            </div>
-            <div>
-              <span>Resolução da imagem</span>
-              <strong>
-                {sinal && sensor.largura ? `${sensor.largura} × ${sensor.altura}` : '—'}
-              </strong>
-            </div>
-          </div>
-          <div className="security-privacy-note">
-            <Icone nome="shield" />
-            <p>
-              Comparação facial neste computador. Os rostos cadastrados podem ser removidos a
-              qualquer momento.
-            </p>
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
 
       {(estado || ocupado) && (
@@ -669,7 +650,7 @@ export default function Seguranca({
         </div>
       )}
 
-      <div className="security-secondary-grid">
+      <div hidden={aba !== 'eventos'}>
         <section className="security-panel security-events" aria-labelledby="atividade-titulo">
           <div className="security-panel-heading">
             <div>
@@ -801,7 +782,8 @@ export default function Seguranca({
             <span>{atualizado ? atualizado.toLocaleTimeString('pt-BR') : '—'}</span>
           </div>
         </section>
-
+      </div>
+      <div hidden={aba !== 'reconhecimento'}>
         <section className="security-panel security-roster" aria-labelledby="pessoas-titulo">
           <div className="security-panel-heading">
             <div>
@@ -923,19 +905,21 @@ export default function Seguranca({
           )}
         </section>
       </div>
-
-      <SegurancaExtras
-        sensor={sensor}
-        aoMudar={() => {
-          aoTrocarFonte()
-          void recarregar()
-          setAmostras([])
-          ultimaFotoCadastro.current = null
-          setQr(null)
-        }}
-      />
+      <div hidden={aba !== 'reconhecimento'}>
+        <SegurancaExtras
+          sensor={sensor}
+          aoMudar={() => {
+            aoTrocarFonte()
+            void recarregar()
+            setAmostras([])
+            ultimaFotoCadastro.current = null
+            setQr(null)
+          }}
+        />
+      </div>
       <details
         className="security-panel security-management"
+        hidden={aba !== 'reconhecimento'}
         ref={fontes}
         open={fontesAbertas}
         onToggle={(e) => setFontesAbertas(e.currentTarget.open)}

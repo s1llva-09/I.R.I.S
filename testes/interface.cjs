@@ -176,6 +176,9 @@ if (!process.versions.electron) {
     win.setContentSize(1380, 900)
     await evaluate('window.__uiTest.populate()')
     await click('.sidebar button[title="Segurança"]')
+    await evaluate(
+      `[...document.querySelectorAll('.security-section-nav button')].find(b => b.textContent.trim() === 'Eventos').click()`
+    )
     await waitFor(`document.body.innerText.includes('Evento simulado')`, 'populated event fixture')
     await check('seguranca-dados-simulados', 1380, 900, (s) => s.text.includes('Evento simulado'))
     await click('.security-tabs button:last-child')
@@ -185,6 +188,9 @@ if (!process.versions.electron) {
     )
     await click('.security-decision summary')
     assert(await evaluate(`document.body.innerText.includes('Contexto externo simulado')`))
+    await evaluate(
+      `[...document.querySelectorAll('.security-section-nav button')].find(b => b.textContent.trim() === 'Reconhecimento').click()`
+    )
     await evaluate(`window.__uiTest.failNextSave()`)
     await click('.security-heading-actions .security-button-primary')
     await waitFor(
@@ -385,6 +391,9 @@ if (!process.versions.electron) {
     await check('pareamento-https', 700, 650, (s) => s.text.includes('Certificados Confiáveis'))
     win.setContentSize(1380, 900)
     await delay(200)
+    await evaluate(
+      `[...document.querySelectorAll('.security-section-nav button')].find(b => b.textContent.trim() === 'Câmeras').click()`
+    )
     const preencherCamera = async (valores) => {
       for (const [indice, valor] of valores.entries()) {
         await evaluate(`(() => {
@@ -471,6 +480,9 @@ if (!process.versions.electron) {
       `document.querySelector('.camera-card h3')?.textContent === 'Sala principal'`,
       'camera saved across navigation'
     )
+    await evaluate(
+      `[...document.querySelectorAll('.security-section-nav button')].find(b => b.textContent.trim() === 'Fora de casa').click()`
+    )
     await evaluate(`document.querySelector('.vigia-panel details').open=true`)
     await evaluate(
       `(() => {const s=document.querySelector('.vigia-panel select');s.value='1';s.dispatchEvent(new Event('change',{bubbles:true}))})()`
@@ -504,6 +516,9 @@ if (!process.versions.electron) {
     await click('.sidebar button[title="Assistente"]')
     assert.equal(await evaluate(`window.__uiTest.monitor().modo`), 'armado')
     await click('.sidebar button[title="Segurança"]')
+    await evaluate(
+      `[...document.querySelectorAll('.security-section-nav button')].find(b => b.textContent.trim() === 'Fora de casa').click()`
+    )
     await waitFor(
       `document.querySelector('.vigia-mode')?.textContent.includes('ativo')`,
       'monitor remains armed across navigation'
@@ -559,6 +574,9 @@ if (!process.versions.electron) {
     win.setContentSize(1380, 900)
     await waitFor('window.innerWidth === 1380', 'wide viewport for groups')
     await evaluate(`document.querySelector('.nav-item').click()`)
+    await evaluate(
+      `[...document.querySelectorAll('.security-section-nav button')].find(b => b.textContent.trim() === 'Grupos').click()`
+    )
     await waitFor(`!!document.getElementById('seguranca-grupos')`, 'groups panel')
     await evaluate(`[...document.querySelectorAll('#seguranca-grupos button')].find(b => b.textContent === 'Novo grupo').click()`)
     await waitFor(`!!document.querySelector('.grupos-form')`, 'group form')
