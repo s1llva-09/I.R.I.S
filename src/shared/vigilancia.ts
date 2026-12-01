@@ -44,6 +44,8 @@ export const PADRAO_VIGILANCIA: AjustesVigilancia = {
 }
 export type EstadoVigilancia = {
   modo: 'desarmado' | 'preparando' | 'armado' | 'erro'
+  /** Grupos escolhidos ao armar; vazio = todas as câmeras com área marcada. */
+  grupos?: string[]
   erro: string
   modelo: string
   ajustes: AjustesVigilancia

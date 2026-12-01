@@ -21,7 +21,7 @@ import { vigiarFoco, pararVigiaFoco, janelaEmFoco, primeiraLeitura, catalogo } f
 import { rotular, usoHoje, lerConfig, gravarConfig } from './banco'
 import { Vigilancia } from './vigilancia'
 import { AcessoRemoto, enderecosPrivados } from './acessoRemoto'
-import { removerPush } from './notificacoesCelular'
+import { avisarContas, removerPush } from './notificacoesCelular'
 import { criarCentralCameras } from './centralCameras'
 import type { CameraSalva } from '../shared/cameras'
 import { ajustarRitmo, aquecerVoz, falar, pararFala } from './voz'
@@ -39,13 +39,18 @@ import {
   listarEventosPerimetro,
   salvarEventoPerimetro,
   registrarAprovacao,
-  aprovacoesRecentes
+  aprovacoesRecentes,
+  removerCameraDosGrupos,
+  usuariosBanco
 } from './banco'
 import { relatorioCsv } from './relatorio'
+import { estadoNuvem, iniciarNuvem, restaurarDaNuvem, sincronizarAgora } from './nuvem'
 import {
   ajustarBloqueio,
   bloquear,
   confirmarAdmin,
+  confirmarPinDe,
+  exigirDe,
   criarAdminInicial,
   criarUsuario,
   desbloquearComPin,
@@ -62,9 +67,20 @@ import {
   revogarSessaoCelular,
   trocarCredencial,
   usuarioAtual,
+  quemEstaNoPainel,
   verificarOcioso,
   type Usuario
 } from './acesso'
+import {
+  camerasEmPrivacidade,
+  camerasVisiveis,
+  definirGruposConvidado,
+  definirPrivacidadeGrupo,
+  gruposDoConvidado,
+  listarGrupos,
+  removerGrupo,
+  salvarGrupo
+} from './grupos'
 import { iniciarFila, pararFila } from './fila'
 import { conectar, desconectarCamera, erroCamera, procurarCameras, testarEndereco } from './camera'
 import { abrirServidor, abrirServidorSeguro, fecharServidor } from './servidor'
@@ -82,11 +98,93 @@ const central = criarCentralCameras(
   () => (lerConfig('centralCameras') as CameraSalva[] | null) ?? [],
   (cameras) => gravarConfig('centralCameras', cameras),
   (quadro) => {
+    // Convidado só recebe quadro das câmeras dos grupos liberados para ele.
+    const visiveis = camerasVisiveis(quemEstaNoPainel())
+    if (visiveis && !visiveis.has(quadro.id)) return
     if (janela && !janela.isDestroyed()) janela.webContents.send('central:frame', quadro)
   }
 )
 const vigilancia = new Vigilancia(central)
-const remoto = new AcessoRemoto(central, () => vigilancia.estado())
+/**
+ * A última imagem do visor, só em memória, para o celular. Existe apenas com
+ * "Guardar miniaturas" ligado (o consentimento que já valia para o histórico)
+ * e vence junto com a leitura: sensor parado, imagem some.
+ */
+let visaoCelular: { jpeg: Buffer; momento: number } | null = null
+let leituraEm = 0
+
+const remoto = new AcessoRemoto(central, () => vigilancia.estado(), {
+  reconhecimento: () => {
+    const l = leituraAtual()
+    const sensor = l.rostos >= 0
+    return {
+      sensor,
+      rostos: Math.max(0, l.rostos),
+      desconhecidos: l.desconhecidos,
+      conhecidos: l.conhecidos,
+      autorizados: rostosCadastrados().map((r) => r.nome),
+      alarmes: eventosVigilancia(10).map((e) => ({ momento: e.momento, texto: e.resultado })),
+      momento: sensor ? leituraEm : 0,
+      temImagem: sensor && !!visaoCelular && Date.now() - visaoCelular.momento < 8000
+    }
+  },
+  imagemVisao: () =>
+    visaoCelular && leituraAtual().rostos >= 0 && Date.now() - visaoCelular.momento < 8000
+      ? visaoCelular.jpeg
+      : null,
+  armar: (grupos) => vigilancia.armar(false, grupos),
+  desarmar: () => vigilancia.desarmar(),
+  privacidade: (id, ligar, quem) => aplicarPrivacidade(id, ligar, quem),
+  aprovacoes: () =>
+    [...pendentes].map(([id, p]) => ({
+      id,
+      acao: p.acao,
+      nivel: p.nivel,
+      solicitante: p.solicitante
+    })),
+  // Aprovar pelo celular pede o PIN da conta, sempre. Recusar não.
+  responder: (id, ok, quem, pin) => {
+    if (!ok) return responderPendente(id, false, null)
+    try {
+      return responderPendente(id, true, exigirDe(confirmarPinDe(quem, pin), 'aprovar.nivel3'))
+    } catch (e) {
+      return { ok: false, erro: (e as Error).message }
+    }
+  }
+})
+
+/** Privacidade por grupo: do painel (quem = undefined) ou do celular (quem = dono da sessão). */
+function aplicarPrivacidade(id: string, ligar: boolean, quem?: Usuario): void {
+  const afetadas = definirPrivacidadeGrupo(id, ligar, quem)
+  vigilancia.atualizarEscopo()
+  if (ligar) for (const c of afetadas) central.parar(c)
+}
+
+/**
+ * Fecha um pedido de aprovação, venha a resposta do painel, do celular ou do
+ * tempo esgotado. O painel é avisado para tirar o modal da tela.
+ */
+function responderPendente(
+  id: string,
+  ok: boolean,
+  aprovador: Usuario | null,
+  status: 'aprovada' | 'recusada' | 'expirada' = ok ? 'aprovada' : 'recusada'
+): { ok: boolean; erro?: string } {
+  const p = pendentes.get(id)
+  if (!p) return { ok: false, erro: 'Este pedido já foi respondido ou expirou.' }
+  pendentes.delete(id)
+  registrarAprovacao({
+    id,
+    acao: p.acao,
+    nivel: p.nivel,
+    solicitado_por: p.solicitante,
+    aprovado_por: aprovador?.login ?? null,
+    status
+  })
+  p.resolver(ok)
+  if (janela && !janela.isDestroyed()) janela.webContents.send('aprovacao:encerrada', id)
+  return { ok: true }
+}
 function sairDoMosaico(): void {
   for (const c of central.listar()) if (!vigilancia.protegido(c.id)) central.parar(c.id)
 }
@@ -431,7 +529,10 @@ const pendentes = new Map<
 >()
 
 function registrarIPC(): void {
-  ipcMain.handle('central:listar', () => central.listar())
+  ipcMain.handle('central:listar', () => {
+    const visiveis = camerasVisiveis(quemEstaNoPainel())
+    return visiveis ? central.listar().filter((c) => visiveis.has(c.id)) : central.listar()
+  })
   ipcMain.handle('central:salvar', (_e, camera: CameraSalva) => {
     exigir('cameras.gerenciar')
     exigirDesarmado(camera.id)
@@ -440,11 +541,18 @@ function registrarIPC(): void {
   ipcMain.handle('central:remover', (_e, id: string) => {
     exigir('cameras.gerenciar')
     exigirDesarmado(id)
+    removerCameraDosGrupos(id)
     return central.remover(id)
   })
   ipcMain.handle(
     'central:conectar',
-    protegido('cameras.operar', (_e, id: string) => central.conectar(id))
+    protegido('cameras.operar', (_e, id: string) => {
+      if (camerasEmPrivacidade().has(id))
+        throw new Error(
+          'Esta câmera está num grupo em privacidade. Desligue a privacidade do grupo para conectar.'
+        )
+      return central.conectar(id)
+    })
   )
   ipcMain.handle('central:parar', (_e, id: string) => {
     exigir('cameras.operar')
@@ -457,21 +565,58 @@ function registrarIPC(): void {
     central.pararTudo()
   })
   ipcMain.handle('central:sair', sairDoMosaico)
-  ipcMain.handle('central:quadro', (_e, id: string) => central.quadro(id))
+  ipcMain.handle('central:quadro', (_e, id: string) => {
+    const visiveis = camerasVisiveis(quemEstaNoPainel())
+    return visiveis && !visiveis.has(id) ? null : central.quadro(id)
+  })
   ipcMain.on('central:falhaWebcam', (_e, id: string, sessao: string, permissao: boolean) =>
     central.falhaWebcam(id, sessao, permissao)
   )
   ipcMain.on('central:webcam', (_e, id: string, sessao: string, jpeg: string) =>
     central.receberWebcam(id, sessao, jpeg)
   )
-  ipcMain.handle('vigilancia:estado', () => vigilancia.estado())
+  ipcMain.handle('vigilancia:estado', () => {
+    const e = vigilancia.estado()
+    const quem = quemEstaNoPainel()
+    // Convidado não vê histórico de eventos (tabela de papéis, seção 2).
+    return quem && !pode(quem.papel, 'eventos.ver') ? { ...e, eventos: [] } : e
+  })
   ipcMain.handle(
     'vigilancia:salvar',
     protegido('protecao.areas', (_e, valor) => vigilancia.salvar(valor))
   )
+  // Sem grupos = a casa toda; com grupos = só as câmeras deles (Fora de casa por grupo).
   ipcMain.handle(
     'vigilancia:armar',
-    protegido('protecao.armar', () => vigilancia.armar())
+    protegido('protecao.armar', (_e, grupos?: string[]) => vigilancia.armar(false, grupos ?? []))
+  )
+
+  // ---- grupos de câmeras (MELHORIAS, etapas 3 e 4)
+  ipcMain.handle('grupos:listar', () => {
+    const visiveis = camerasVisiveis(quemEstaNoPainel())
+    // Convidado enxerga só os grupos que contêm câmeras liberadas para ele.
+    return visiveis
+      ? listarGrupos().filter((g) => g.cameras.some((c) => visiveis.has(c)))
+      : listarGrupos()
+  })
+  ipcMain.handle('grupos:salvar', (_e, grupo) =>
+    salvarGrupo(grupo, (id) => central.listar().some((c) => c.id === id))
+  )
+  ipcMain.handle('grupos:remover', (_e, id: string) => {
+    removerGrupo(id)
+    vigilancia.atualizarEscopo()
+  })
+  /**
+   * Privacidade por grupo: as câmeras do grupo param e saem da análise do Fora
+   * de casa na hora; as dos outros grupos continuam vigiando.
+   */
+  ipcMain.handle('grupos:privacidade', (_e, id: string, ligar: boolean) => {
+    aplicarPrivacidade(id, ligar)
+    return true
+  })
+  ipcMain.handle('grupos:convidado', (_e, usuarioId: string) => gruposDoConvidado(usuarioId))
+  ipcMain.handle('grupos:definirConvidado', (_e, usuarioId: string, grupos: string[]) =>
+    definirGruposConvidado(usuarioId, grupos)
   )
   ipcMain.handle(
     'vigilancia:desarmar',
@@ -571,6 +716,8 @@ function registrarIPC(): void {
     // O processo da voz já está no ar e lê comandos do stdin: dá pra mudar a
     // velocidade sem matá-lo, então o slider vale na frase seguinte.
     if (chave === 'vozRitmo') ajustarRitmo()
+    // Projeto novo ou chave nova: tenta sincronizar já, sem esperar o intervalo.
+    if (chave === 'nuvemUrl' || chave === 'nuvemChave') void sincronizarAgora()
     return true
   })
 
@@ -583,7 +730,7 @@ function registrarIPC(): void {
     'aprovacao:responder',
     (_e, id: string, ok: boolean, credencial?: { login: string; pin: string }) => {
       const p = pendentes.get(id)
-      if (!p) return { ok: false, erro: 'Este pedido já expirou.' }
+      if (!p) return { ok: false, erro: 'Este pedido já foi respondido ou expirou.' }
       let aprovador: Usuario | null = null
       if (ok) {
         try {
@@ -592,17 +739,7 @@ function registrarIPC(): void {
           return { ok: false, erro: (e as Error).message }
         }
       }
-      pendentes.delete(id)
-      registrarAprovacao({
-        id,
-        acao: p.acao,
-        nivel: p.nivel,
-        solicitado_por: p.solicitante,
-        aprovado_por: aprovador?.login ?? null,
-        status: ok ? 'aprovada' : 'recusada'
-      })
-      p.resolver(ok)
-      return { ok: true }
+      return responderPendente(id, ok, aprovador)
     }
   )
 
@@ -627,6 +764,16 @@ function registrarIPC(): void {
   ipcMain.handle(
     'acesso:aprovacoes',
     protegido('usuarios.gerenciar', () => aprovacoesRecentes())
+  )
+
+  // ---- nuvem (Supabase): estado da sincronização e "sincronizar agora"
+  ipcMain.handle(
+    'nuvem:estado',
+    protegido('ajustes', () => estadoNuvem())
+  )
+  ipcMain.handle(
+    'nuvem:sincronizar',
+    protegido('ajustes', () => sincronizarAgora())
   )
 
   // splice esvazia e devolve na mesma operação: se o renderer recarregar no
@@ -681,21 +828,24 @@ function registrarIPC(): void {
               solicitante: solicitante.login
             })
             evento.sender.send('aprovacao:pedido', id, nome, args, risco)
+            // Nível 3 pedido por quem não é Admin: avisa o celular dos Admins,
+            // que aprovam de lá com o PIN. O aviso não leva o comando.
+            if (risco.nivel >= 3 && solicitante.papel !== 'admin') {
+              const admins = new Set(
+                usuariosBanco()
+                  .filter((u) => u.ativo && u.papel === 'admin')
+                  .map((u) => u.id)
+              )
+              avisarContas(admins, {
+                title: 'I.R.I.S · Aprovação pedida',
+                body: `${solicitante.nome} pediu uma ação de nível 3. Toque para responder.`,
+                id: `aprovacao-${id}`
+              }).catch(() => {})
+            }
 
             // Sem timeout, uma janela fechada no meio trava o loop pra
             // sempre. O delete devolve false só se ninguém respondeu antes.
-            setTimeout(() => {
-              if (!pendentes.delete(id)) return
-              registrarAprovacao({
-                id,
-                acao,
-                nivel: risco.nivel,
-                solicitado_por: solicitante.login,
-                aprovado_por: null,
-                status: 'expirada'
-              })
-              resolve(false)
-            }, 120000)
+            setTimeout(() => responderPendente(id, false, null, 'expirada'), 120000)
           })
       })
       return { ok: true, texto: completo }
@@ -720,6 +870,18 @@ function registrarIPC(): void {
     // O alarme vale pra qualquer câmera; a camada de risco, só pra que olha o PC.
     reportarPresenca(l, fonte !== 'rede')
     vigiar(l)
+    leituraEm = Date.now()
+    visaoCelular =
+      ler('miniaturasSeguranca') &&
+      l.rostos >= 0 &&
+      typeof miniatura === 'string' &&
+      miniatura.length < 200_000 &&
+      /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(miniatura)
+        ? {
+            jpeg: Buffer.from(miniatura.slice('data:image/jpeg;base64,'.length), 'base64'),
+            momento: leituraEm
+          }
+        : null
     if (!ler('cameraAtiva')) return
     const texto =
       l.rostos < 0
@@ -741,7 +903,10 @@ function registrarIPC(): void {
       registrarEventoVisual(texto, imagem)
     }
   })
-  ipcMain.handle('seguranca:visuais', () => eventosVisuais())
+  ipcMain.handle('seguranca:visuais', () => {
+    const quem = quemEstaNoPainel()
+    return quem && !pode(quem.papel, 'eventos.ver') ? [] : eventosVisuais()
+  })
   ipcMain.handle('seguranca:limpar', (_e, tipo: 'imagens' | 'historico') => {
     exigir('eventos.apagar')
     limparSeguranca(tipo)
@@ -859,7 +1024,7 @@ function registrarIPC(): void {
 }
 
 // ---------- ciclo de vida ----------
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Em desenvolvimento não existe atalho registrado, e o Windows mostra o id
   // cru no cabeçalho das notificações: o nome da marca no lugar do appId.
   // Empacotado, o atalho do instalador usa o appId e o nome vem do productName.
@@ -890,6 +1055,14 @@ app.whenReady().then(() => {
   void remoto
     .restaurar()
     .catch(() => console.warn('Reabra o acesso ao celular no painel de segurança.'))
+  // PC novo ou reinstalado: traz contas e grupos do Supabase ANTES da janela,
+  // senão ela abriria pedindo para criar um Admin que já existe. No máximo 6 s:
+  // sem internet, abre com o que houver no PC.
+  await Promise.race([
+    restaurarDaNuvem().catch((e) => console.warn('Restauração da nuvem:', (e as Error).message)),
+    new Promise((resolve) => setTimeout(resolve, 6000))
+  ])
+  iniciarNuvem()
   criarJanela()
   criarTray()
   aquecerVoz()

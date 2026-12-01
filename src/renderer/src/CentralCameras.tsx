@@ -187,6 +187,9 @@ export default function CentralCameras(): JSX.Element {
   const [form, setForm] = useState<CameraSalva | null>(null)
   const [webcams, setWebcams] = useState<{ id: string; nome: string }[]>([])
   const [filtro, setFiltro] = useState('')
+  // '' = todos; '__sem' = sem grupo; senão, o id do grupo.
+  const [grupoFiltro, setGrupoFiltro] = useState('')
+  const [grupos, setGrupos] = useState<GrupoCamera[]>([])
   const [erro, setErro] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [remocao, setRemocao] = useState<CameraPainel | null>(null)
@@ -195,8 +198,14 @@ export default function CentralCameras(): JSX.Element {
     executando = useRef(false),
     geracao = useRef(0)
   const atualizar = useCallback(async (): Promise<void> => {
-    const lista = await window.api.central.listar()
-    if (vivo.current) setCameras(lista)
+    const [lista, gs] = await Promise.all([
+      window.api.central.listar(),
+      window.api.grupos.listar().catch(() => [] as GrupoCamera[])
+    ])
+    if (vivo.current) {
+      setCameras(lista)
+      setGrupos(gs)
+    }
   }, [])
   useEffect(() => {
     vivo.current = true
@@ -286,6 +295,25 @@ export default function CentralCameras(): JSX.Element {
               ))}
             </select>
           </label>
+          {grupos.length > 0 && (
+            <label>
+              Grupo{' '}
+              <select
+                aria-label="Filtrar grupo"
+                value={grupoFiltro}
+                onChange={(e) => setGrupoFiltro(e.target.value)}
+              >
+                <option value="">Todos</option>
+                {grupos.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.nome}
+                    {g.privacidade ? ' (privacidade)' : ''}
+                  </option>
+                ))}
+                <option value="__sem">Sem grupo</option>
+              </select>
+            </label>
+          )}
           <div className="camera-layout-field">
             <span>Visualização</span>
             <div className="camera-layout-options" role="group" aria-label="Colunas do mosaico">
@@ -391,7 +419,7 @@ export default function CentralCameras(): JSX.Element {
                 setForm({ ...form, tipo: e.target.value as CameraSalva['tipo'], endereco: '' })
               }
             >
-              <option value="rede">Câmera de rede · MJPEG</option>
+              <option value="rede">Câmera IP · RTSP ou MJPEG</option>
               <option value="celular">Celular · navegador HTTPS</option>
               <option value="webcam">Webcam / USB / Camo</option>
             </select>
@@ -404,9 +432,12 @@ export default function CentralCameras(): JSX.Element {
                 type="url"
                 value={form.endereco}
                 onChange={(e) => setForm({ ...form, endereco: e.target.value })}
-                placeholder="http://192.168.1.20:4747/video"
+                placeholder="rtsp://usuario:senha@192.168.1.20:554/stream1"
               />
-              <small>Use a URL MJPEG HTTP; RTSP/HLS precisam de conversor.</small>
+              <small>
+                Qualquer câmera IP: use o endereço RTSP do manual (Intelbras, Hikvision, Tapo…) ou
+                uma URL MJPEG.
+              </small>
             </label>
           )}
           {form.tipo === 'webcam' && (
@@ -498,7 +529,16 @@ export default function CentralCameras(): JSX.Element {
       )}
       <div className={`camera-mosaic camera-columns-${colunas}`}>
         {cameras.map((c) => (
-          <div key={c.id} hidden={!!filtro && c.ambiente !== filtro}>
+          <div
+            key={c.id}
+            hidden={
+              (!!filtro && c.ambiente !== filtro) ||
+              (grupoFiltro === '__sem'
+                ? grupos.some((g) => g.cameras.includes(c.id))
+                : !!grupoFiltro &&
+                  !grupos.find((g) => g.id === grupoFiltro)?.cameras.includes(c.id))
+            }
+          >
             <CameraCard
               key={`${c.id}:${c.sessao ?? ''}`}
               camera={c}

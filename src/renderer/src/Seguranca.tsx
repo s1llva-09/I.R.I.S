@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import Visor from './Visor'
 import CentralCameras from './CentralCameras'
 import ResumoSeguranca from './ResumoSeguranca'
+import GruposCameras from './GruposCameras'
 import { Adicionar, Externo, Fechar } from './icones'
 import VigilanciaPainel from './VigilanciaPainel'
 import SegurancaExtras from './SegurancaExtras'
@@ -26,14 +27,7 @@ import './assets/security.css'
 
 type Painel = Awaited<ReturnType<typeof window.api.seguranca.painel>>
 type IconeNome =
-  | 'camera'
-  | 'shield'
-  | 'people'
-  | 'pulse'
-  | 'arrow'
-  | 'refresh'
-  | 'settings'
-  | 'download'
+  'camera' | 'shield' | 'people' | 'pulse' | 'arrow' | 'refresh' | 'settings' | 'download'
 
 function Icone({ nome }: { nome: IconeNome }): JSX.Element {
   const caminhos: Record<IconeNome, string> = {
@@ -444,6 +438,7 @@ export default function Seguranca({
       <nav className="security-section-nav" aria-label="Seções da central de segurança">
         {[
           ['seguranca-cameras', 'Câmeras'],
+          ['seguranca-grupos', 'Grupos'],
           ['seguranca-protecao', 'Fora de casa'],
           ['seguranca-reconhecimento', 'Reconhecimento'],
           ['atividade-titulo', 'Eventos']
@@ -459,6 +454,7 @@ export default function Seguranca({
       </nav>
       <ResumoSeguranca />
       <CentralCameras />
+      <GruposCameras />
       <VigilanciaPainel />
       <div id="seguranca-reconhecimento" className="security-section-heading">
         <div>

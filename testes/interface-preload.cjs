@@ -17,6 +17,7 @@ let acessoEstado = {
   ]
 }
 const ouvintesAcesso = new Set()
+let grupos = []
 const mudarAcesso = (parcial) => {
   acessoEstado = { ...acessoEstado, ...parcial }
   ouvintesAcesso.forEach((cb) => cb())
@@ -85,9 +86,41 @@ const api = {
   aoGerarVisual: subscribe('visual'),
   aoDetectarInjecao: subscribe('injecao'),
   aoPedirAprovacao: subscribe('aprovacao'),
+  aoEncerrarAprovacao: () => () => {},
   aoAvisar: subscribe('aviso'),
   avisosPendentes: async () => [],
   responderAprovacao: async () => ({ ok: true }),
+  nuvem: {
+    estado: async () => ({
+      configurado: true,
+      pendentes: 0,
+      ultimaSincronizacao: Date.now(),
+      erro: ''
+    }),
+    sincronizar: async () => ({
+      configurado: true,
+      pendentes: 0,
+      ultimaSincronizacao: Date.now(),
+      erro: ''
+    })
+  },
+  grupos: {
+    listar: async () => structuredClone(grupos),
+    salvar: async (g) => {
+      const novo = { privacidade: false, ...g, id: g.id ?? `g${grupos.length + 1}` }
+      grupos = [...grupos.filter((x) => x.id !== novo.id), novo]
+      return novo
+    },
+    remover: async (id) => {
+      grupos = grupos.filter((g) => g.id !== id)
+    },
+    privacidade: async (id, ligar) => {
+      grupos = grupos.map((g) => (g.id === id ? { ...g, privacidade: ligar } : g))
+      return true
+    },
+    convidado: async () => [],
+    definirConvidado: async () => {}
+  },
   // Um Admin já logado: a interface abre como no uso normal, sem a tela de bloqueio.
   acesso: {
     estado: async () => structuredClone(acessoEstado),
@@ -98,7 +131,8 @@ const api = {
     atividade: noop,
     bloquear: async () => mudarAcesso({ bloqueado: true }),
     desbloquear: async (_id, pin) => {
-      if (pin !== '1234') throw new Error("Error invoking remote method 'acesso:desbloquear': Error: PIN incorreto.")
+      if (pin !== '1234')
+        throw new Error("Error invoking remote method 'acesso:desbloquear': Error: PIN incorreto.")
       mudarAcesso({ bloqueado: false })
     },
     configurar: async () => mudarAcesso({ configurado: true, bloqueado: false }),
@@ -120,7 +154,10 @@ const api = {
   presenca: noop,
   vigilancia: {
     estado: async () => structuredClone(monitor),
-    exportar: async () => ({ caminho: 'C:/teste/iris-eventos.csv', linhas: monitor.eventos.length }),
+    exportar: async () => ({
+      caminho: 'C:/teste/iris-eventos.csv',
+      linhas: monitor.eventos.length
+    }),
     salvar: async (ajustes) => {
       monitor.ajustes = structuredClone(ajustes)
     },

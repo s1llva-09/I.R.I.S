@@ -8,6 +8,7 @@ import {
 } from '../../shared/vigilancia'
 import './assets/vigilancia.css'
 import { Fechar } from './icones'
+import { useAcesso } from './acessoUtil'
 
 const rotulos = {
   desarmado: 'Proteção desarmada',
@@ -45,6 +46,23 @@ export default function VigilanciaPainel(): JSX.Element {
     ReturnType<typeof window.api.vigilancia.abrirCelular>
   > | null>(null)
   const [confirmacao, setConfirmacao] = useState<'limpar' | 'revogar' | null>(null)
+  // Fora de casa por grupo: vazio = a casa toda.
+  const [grupos, setGrupos] = useState<GrupoCamera[]>([])
+  const [gruposArmar, setGruposArmar] = useState<string[]>([])
+  const [acesso] = useAcesso()
+  const admin = acesso?.usuario?.papel === 'admin'
+  // Relê de tempos em tempos: um grupo criado agora tem de aparecer para armar.
+  useEffect(() => {
+    const ler = (): void => {
+      void window.api.grupos
+        .listar()
+        .then(setGrupos)
+        .catch(() => {})
+    }
+    ler()
+    const id = window.setInterval(ler, 8000)
+    return () => window.clearInterval(id)
+  }, [])
   const vivo = useRef(false),
     carregado = useRef(false),
     executando = useRef(false)
@@ -192,14 +210,43 @@ export default function VigilanciaPainel(): JSX.Element {
           {aviso}
         </p>
       )}
+      {grupos.length > 0 && (
+        <div className="vigia-grupos" role="group" aria-label="O que proteger">
+          <span>Proteger:</span>
+          <button
+            type="button"
+            aria-pressed={!gruposArmar.length}
+            onClick={() => setGruposArmar([])}
+          >
+            Toda a casa
+          </button>
+          {grupos.map((g) => (
+            <button
+              type="button"
+              key={g.id}
+              aria-pressed={gruposArmar.includes(g.id)}
+              style={{ ['--cor-grupo' as string]: g.cor }}
+              onClick={() =>
+                setGruposArmar((atual) =>
+                  atual.includes(g.id) ? atual.filter((x) => x !== g.id) : [...atual, g.id]
+                )
+              }
+            >
+              <i aria-hidden="true" /> {g.nome}
+              {g.privacidade ? ' · em privacidade' : ''}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="vigia-actions">
         <button
           className="security-button security-button-primary"
           disabled={!estado || ocupado || bloqueado || !ajustes.cameras.length}
           onClick={() =>
             void executar(async () => {
-              await window.api.vigilancia.salvar(ajustes)
-              await window.api.vigilancia.armar()
+              // Salvar áreas é do Admin; Morador só arma o que já está desenhado.
+              if (admin) await window.api.vigilancia.salvar(ajustes)
+              await window.api.vigilancia.armar(gruposArmar)
             }, true)
           }
         >

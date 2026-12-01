@@ -57,6 +57,8 @@ frequentes, não uma janela que fica aberta o dia inteiro.
 
 ## O que NÃO é
 
-- Não é um sistema na nuvem: as contas (Admin, Morador, Convidado), o PIN do
-  painel e as permissões ficam neste PC, como as imagens. Ver docs/MELHORIAS.md.
+- Não é um sistema que depende da nuvem: o PC é a central. Contas, grupos,
+  aprovações e eventos (só texto) têm cópia no Supabase, mas o painel funciona
+  sem internet e envia depois. Rostos e imagens nunca saem do PC. Ver
+  docs/MELHORIAS.md.
 - Não é um chat de suporte: nada de avatar, bolha de balãozinho, "digitando…".

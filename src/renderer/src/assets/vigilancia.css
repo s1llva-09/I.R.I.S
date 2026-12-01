@@ -330,3 +330,38 @@
     height: auto;
   }
 }
+
+/* Fora de casa por grupo: escolha do que proteger ao armar. */
+.vigia-grupos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 14px;
+  font-size: 12px;
+  color: var(--color-tinta-2);
+}
+.vigia-grupos button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 1px solid var(--color-fio);
+  border-radius: 999px;
+  background: var(--color-sulco);
+  color: var(--color-tinta-2);
+  transition:
+    border-color 140ms,
+    background 140ms;
+}
+.vigia-grupos button i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cor-grupo);
+}
+.vigia-grupos button[aria-pressed='true'] {
+  border-color: rgb(53 224 242 / 0.5);
+  background: rgb(53 224 242 / 0.08);
+  color: var(--color-tinta);
+}

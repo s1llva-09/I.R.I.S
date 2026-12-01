@@ -38,7 +38,7 @@ declare global {
       vigilancia: {
         estado: () => Promise<import('../shared/vigilancia').EstadoVigilancia>
         salvar: (valor: import('../shared/vigilancia').AjustesVigilancia) => Promise<void>
-        armar: () => Promise<void>
+        armar: (grupos?: string[]) => Promise<void>
         desarmar: () => Promise<void>
         limpar: () => Promise<void>
         exportar: () => Promise<{ cancelado: true } | { caminho: string; linhas: number }>
@@ -98,11 +98,29 @@ declare global {
       aoPedirAprovacao: (
         cb: (id: string, nome: string, args: string, risco: Avaliacao) => void
       ) => () => void
+      aoEncerrarAprovacao: (cb: (id: string) => void) => () => void
       responderAprovacao: (
         id: string,
         ok: boolean,
         credencial?: { login: string; pin: string }
       ) => Promise<{ ok: boolean; erro?: string }>
+      nuvem: {
+        estado: () => Promise<EstadoNuvem>
+        sincronizar: () => Promise<EstadoNuvem>
+      }
+      grupos: {
+        listar: () => Promise<GrupoCamera[]>
+        salvar: (grupo: {
+          id?: string
+          nome: string
+          cor: string
+          cameras: string[]
+        }) => Promise<GrupoCamera>
+        remover: (id: string) => Promise<void>
+        privacidade: (id: string, ligar: boolean) => Promise<boolean>
+        convidado: (usuarioId: string) => Promise<string[]>
+        definirConvidado: (usuarioId: string, grupos: string[]) => Promise<void>
+      }
       acesso: {
         estado: () => Promise<EstadoAcesso>
         configurar: (dados: {

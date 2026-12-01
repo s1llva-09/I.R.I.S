@@ -78,3 +78,20 @@ type EstadoAcesso = {
   bloqueioMinutos: number
   usuarios: { id: string; nome: string; papel: PapelAcesso }[]
 }
+
+/** Grupo de câmeras (MELHORIAS, etapas 3 e 4). Espelha grupos.ts. */
+type GrupoCamera = {
+  id: string
+  nome: string
+  cor: string
+  cameras: string[]
+  privacidade: boolean
+}
+
+/** Situação da sincronização com o Supabase. Espelha estadoNuvem() em nuvem.ts. */
+type EstadoNuvem = {
+  configurado: boolean
+  pendentes: number
+  ultimaSincronizacao: number
+  erro: string
+}

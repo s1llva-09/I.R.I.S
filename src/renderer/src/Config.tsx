@@ -111,6 +111,7 @@ export default function Config({
                 ['ajustes-acesso', 'Usuários e acesso'],
                 ['ajustes-conta', 'Minha conta'],
                 ['ajustes-conexao', 'Conexão e modelos'],
+                ['ajustes-nuvem', 'Nuvem'],
                 ['ajustes-uso', 'Uso e segurança'],
                 ['ajustes-voz', 'Voz'],
                 ...(gatilhos.length ? [['ajustes-avisos', 'Avisos automáticos']] : [])
@@ -228,6 +229,7 @@ export default function Config({
                 />
               </div>
             </section>
+            <SecaoNuvem cfg={cfg} salvo={salvo} alterar={alterar} />
             <section
               className="settings-group"
               id="ajustes-uso"
@@ -408,6 +410,104 @@ function Dica({ children, id }: { children: ReactNode; id?: string }): JSX.Eleme
     <p id={id} className="mt-1.5 text-[12px] leading-[1.5] text-tinta-3">
       {children}
     </p>
+  )
+}
+
+/**
+ * Supabase: onde contas, grupos, aprovações e eventos (sem imagem) ficam
+ * guardados fora do PC. Rosto e foto nunca sobem.
+ */
+function SecaoNuvem({
+  cfg,
+  salvo,
+  alterar
+}: {
+  cfg: Cfg
+  salvo: string
+  alterar: (chave: string, valor: unknown) => Promise<void>
+}): JSX.Element {
+  const [estado, setEstado] = useState<EstadoNuvem | null>(null)
+  const [sincronizando, setSincronizando] = useState(false)
+
+  useEffect(() => {
+    const ler = (): void => void window.api.nuvem.estado().then(setEstado)
+    ler()
+    const t = setInterval(ler, 5000)
+    return () => clearInterval(t)
+  }, [])
+
+  async function agora(): Promise<void> {
+    setSincronizando(true)
+    try {
+      setEstado(await window.api.nuvem.sincronizar())
+    } finally {
+      setSincronizando(false)
+    }
+  }
+
+  const situacao = !estado
+    ? 'Verificando…'
+    : !estado.configurado
+      ? 'Desligada. Sem URL e chave, tudo fica só neste PC.'
+      : estado.erro
+        ? estado.erro
+        : estado.pendentes
+          ? `${estado.pendentes} mudança(s) esperando envio.`
+          : estado.ultimaSincronizacao
+            ? `Em dia. Última sincronização às ${new Date(estado.ultimaSincronizacao).toLocaleTimeString('pt-BR')}.`
+            : 'Conectada. Aguardando a primeira sincronização.'
+
+  return (
+    <section className="settings-group" id="ajustes-nuvem" aria-labelledby="ajustes-nuvem-titulo">
+      <div className="settings-group-heading">
+        <h3 id="ajustes-nuvem-titulo">Nuvem (Supabase)</h3>
+        <p>
+          Contas, grupos, aprovações e eventos ficam guardados no Supabase. Rostos e imagens ficam
+          só neste painel. Sem internet, a central continua funcionando e envia depois.
+        </p>
+      </div>
+      <div className="settings-group-fields">
+        <Campo
+          id="nuvemUrl"
+          rotulo="URL do projeto"
+          cfg={cfg}
+          salvo={salvo}
+          alterar={alterar}
+          dica="Como https://seuprojeto.supabase.co."
+        />
+        <Campo
+          id="nuvemChave"
+          rotulo="Chave secreta"
+          cfg={cfg}
+          salvo={salvo}
+          alterar={alterar}
+          dica="A sb_secret_… do projeto. Fica criptografada neste computador."
+        />
+        <Campo
+          id="fcmConta"
+          rotulo="Firebase (alertas do app Android)"
+          cfg={cfg}
+          salvo={salvo}
+          alterar={alterar}
+          dica="Cole o JSON da conta de serviço do Firebase. Fica criptografado e não sobe para a nuvem."
+        />
+        <div className="flex items-center justify-between gap-4">
+          <p
+            role="status"
+            className={`text-[12px] leading-[1.6] ${estado?.erro ? 'text-atencao' : 'text-tinta-3'}`}
+          >
+            {situacao}
+          </p>
+          <button
+            onClick={agora}
+            disabled={!estado?.configurado || sincronizando}
+            className="shrink-0 font-sans text-[12px] text-sinal transition-opacity disabled:opacity-40"
+          >
+            {sincronizando ? 'Sincronizando…' : 'Sincronizar agora'}
+          </button>
+        </div>
+      </div>
+    </section>
   )
 }
 

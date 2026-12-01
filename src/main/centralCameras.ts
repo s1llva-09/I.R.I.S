@@ -98,10 +98,10 @@ export function criarCentralCameras(
       try {
         url = new URL(endereco)
       } catch {
-        throw new Error('Informe uma URL HTTP de vídeo MJPEG.')
+        throw new Error('Informe o endereço da câmera (rtsp://… ou http://…).')
       }
-      if (url.protocol !== 'http:')
-        throw new Error('Use uma transmissão MJPEG HTTP. RTSP e HLS precisam de conversor.')
+      if (!['http:', 'rtsp:', 'rtsps:'].includes(url.protocol))
+        throw new Error('Use o endereço RTSP da câmera (rtsp://…) ou uma transmissão MJPEG HTTP.')
     }
     if (entrada.tipo === 'webcam' && !endereco) throw new Error('Escolha uma webcam.')
     const lista = ler(),

@@ -1,7 +1,7 @@
 import { get } from 'http'
 import type { IncomingMessage } from 'http'
 import { createConnection } from 'net'
-import { execFile } from 'child_process'
+import { execFile, spawn } from 'child_process'
 import { networkInterfaces } from 'os'
 
 /**
@@ -49,7 +49,8 @@ type Ouvinte = (jpegBase64: string) => void
 type Fluxo = {
   url: string
   ouvintes: Set<Ouvinte>
-  req: ReturnType<typeof get> | null
+  /** O pedido HTTP do MJPEG, ou o FFmpeg que converte o RTSP. */
+  req: { destroy: () => void } | null
   timer: NodeJS.Timeout | null
   geracao: number
   /** Último erro legível, pra UI dizer o que houve em vez de "não pegou". */
@@ -71,7 +72,7 @@ function fechar(f: Fluxo): void {
  * deixaria de fora justamente as câmeras baratas que este caminho existe
  * pra atender.
  */
-function consumir(f: Fluxo, res: IncomingMessage, ciclo: number): void {
+function consumir(f: Fluxo, res: IncomingMessage | NodeJS.ReadableStream, ciclo: number): void {
   let buf = Buffer.alloc(0)
 
   res.on('data', (pedaco: Buffer) => {
@@ -118,11 +119,85 @@ function agendarReconexao(f: Fluxo, motivo: string): void {
 }
 
 /** Abre (ou reabre) a conexão real do fluxo. */
+/**
+ * RTSP: o que quase toda câmera IP fala (Intelbras, Hikvision, Tapo, as
+ * genéricas). O Node não decodifica H.264/H.265, então o FFmpeg abre o
+ * stream e devolve JPEG em sequência no stdout, que é exatamente o formato
+ * que o consumir() já entende. 5 quadros por segundo e 960 px de largura
+ * bastam para o detector e para o celular, e poupam CPU.
+ *
+ * ponytail: depende do FFmpeg no PATH (ou em IRIS_FFMPEG). No instalador,
+ * empacotar o ffmpeg-static junto.
+ */
+function abrirRtsp(f: Fluxo, ciclo: number): void {
+  const ffmpeg = process.env.IRIS_FFMPEG || 'ffmpeg'
+  // Argumentos em lista, sem shell: a URL (com usuário e senha) nunca vira comando.
+  const proc = spawn(
+    ffmpeg,
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-rtsp_transport',
+      'tcp',
+      '-timeout',
+      '8000000',
+      '-i',
+      f.url,
+      '-an',
+      '-vf',
+      'fps=5,scale=960:-2',
+      '-q:v',
+      '6',
+      '-f',
+      'image2pipe',
+      '-vcodec',
+      'mjpeg',
+      'pipe:1'
+    ],
+    { windowsHide: true }
+  )
+  f.req = { destroy: () => proc.kill() }
+  let erro = ''
+  proc.stderr.on('data', (d: Buffer) => (erro = (erro + d.toString()).slice(-600)))
+  proc.on('error', (e: NodeJS.ErrnoException) => {
+    if (ciclo !== f.geracao) return
+    if (e.code === 'ENOENT') {
+      // Sem FFmpeg não adianta tentar de novo a cada 4 s.
+      f.erro = 'FFmpeg não encontrado. Instale o FFmpeg para usar câmeras RTSP.'
+      fechar(f)
+      return
+    }
+    agendarReconexao(f, e.message)
+  })
+  proc.on('exit', () => {
+    if (ciclo === f.geracao) agendarReconexao(f, motivoRtsp(erro))
+  })
+  consumir(f, proc.stdout, ciclo)
+  // O stdout fecha junto com o processo; o 'exit' acima é quem reconecta.
+  proc.stdout.removeAllListeners('end')
+}
+
+/** O stderr do FFmpeg em português de quem está instalando a câmera. */
+export function motivoRtsp(stderr: string): string {
+  if (/401|Unauthorized/i.test(stderr)) return 'usuário ou senha da câmera incorretos'
+  if (/404|Not Found/i.test(stderr)) return 'caminho do stream errado (confira o manual da câmera)'
+  if (/refused/i.test(stderr)) return 'a câmera recusou a conexão (porta RTSP fechada?)'
+  // -138 é o tempo esgotado do Windows; 'timeout=' sozinho é só o parâmetro na URL.
+  if (/timed out|-138/i.test(stderr)) return 'a câmera não respondeu'
+  if (/Invalid data|could not find codec/i.test(stderr)) return 'formato de vídeo não suportado'
+  return 'a transmissão RTSP caiu'
+}
+
 function abrir(f: Fluxo): void {
   const ciclo = ++f.geracao
   fechar(f)
+  if (/^rtsps?:\/\//i.test(f.url)) {
+    abrirRtsp(f, ciclo)
+    return
+  }
   try {
-    f.req = get(f.url, { timeout: 8000 }, (res) => {
+    const req = get(f.url, { timeout: 8000 }, (res) => {
       if (ciclo !== f.geracao) {
         res.destroy()
         return
@@ -134,10 +209,11 @@ function abrir(f: Fluxo): void {
       consumir(f, res, ciclo)
     })
 
-    f.req.on('timeout', () => {
+    f.req = req
+    req.on('timeout', () => {
       if (ciclo === f.geracao) agendarReconexao(f, 'a câmera não respondeu em 8s')
     })
-    f.req.on('error', (e) => {
+    req.on('error', (e) => {
       if (ciclo === f.geracao) agendarReconexao(f, e.message)
     })
   } catch (e) {

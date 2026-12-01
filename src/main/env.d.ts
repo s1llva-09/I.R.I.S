@@ -11,6 +11,11 @@ interface ImportMetaEnv {
   /** Site de estoque (estoque-iris) e o token de IRIS_API_TOKEN de lá. */
   readonly MAIN_VITE_ESTOQUE_URL?: string
   readonly MAIN_VITE_ESTOQUE_TOKEN?: string
+  /** Supabase da I.R.I.S: URL do projeto e a chave secreta (sb_secret_…). */
+  readonly MAIN_VITE_NUVEM_URL?: string
+  readonly MAIN_VITE_NUVEM_CHAVE?: string
+  /** Conta de serviço do Firebase, o JSON inteiro numa linha (alertas do app Android). */
+  readonly MAIN_VITE_FCM_CONTA?: string
   readonly MAIN_VITE_TETO_DIARIO?: string
   /**
    * Chamadas do dia que ficam reservadas pro uso interativo — os gatilhos

@@ -5,7 +5,7 @@ import { request } from 'https'
 import { mkdirSync, mkdtempSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { criarCentralCameras } from '../src/main/centralCameras'
-import { criarConexaoCamera } from '../src/main/camera'
+import { criarConexaoCamera, motivoRtsp } from '../src/main/camera'
 import { criarServidorCelular } from '../src/main/servidor'
 import type { CameraSalva, QuadroCamera } from '../src/shared/cameras'
 
@@ -84,7 +84,7 @@ void app.whenReady().then(async () => {
       false,
       'mudar endereço encerra a conexão antiga'
     )
-    assert.throws(() => central.salvar({ ...sala, endereco: 'rtsp://camera/video' }), /MJPEG/)
+    assert.throws(() => central.salvar({ ...sala, endereco: 'hls://camera/video' }), /RTSP/)
     const recarregada = criarCentralCameras(
       () => structuredClone(salvas),
       () => {},
@@ -168,6 +168,32 @@ void app.whenReady().then(async () => {
     console.log(
       'PASS celulares: dois HTTPS simultâneos, pareamentos isolados e fechamento independente'
     )
+
+    // ---- RTSP (qualquer câmera IP) pelo FFmpeg
+    assert.throws(
+      () => central.salvar({ id: '', nome: 'X', ambiente: 'Y', tipo: 'rede', endereco: 'ftp://x' }),
+      /RTSP/
+    )
+    const ip = central.salvar({
+      id: '',
+      nome: 'Intelbras',
+      ambiente: 'Garagem',
+      tipo: 'rede',
+      endereco: 'rtsp://admin:senha@127.0.0.1:1/cam/realmonitor'
+    })
+    assert.equal(ip.endereco.startsWith('rtsp://'), true, 'endereço RTSP aceito')
+    assert.equal(
+      motivoRtsp('method DESCRIBE failed: 401 Unauthorized'),
+      'usuário ou senha da câmera incorretos'
+    )
+    // FFmpeg de verdade (se instalado) contra porta fechada: erro em português.
+    const real = criarConexaoCamera()
+    real.conectar('rtsp://127.0.0.1:1/nada', () => {})
+    for (let i = 0; i < 150 && !/Reconectando|FFmpeg/.test(real.erroCamera()); i++)
+      await new Promise((r) => setTimeout(r, 100))
+    assert.match(real.erroCamera(), /recusou|não respondeu|caiu|FFmpeg não encontrado/)
+    real.desconectarCamera()
+    console.log('PASS RTSP: endereço aceito, FFmpeg real abre e o erro sai legível')
   } catch (e) {
     console.error(e)
     codigo = 1

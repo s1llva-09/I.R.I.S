@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A central (PC) usa um certificado de uma autoridade local da I.R.I.S, que o
+  morador instala no celular pelo QR "certificado". Por padrão o Android 7+
+  não confia em certificados instalados pelo usuário dentro de apps; aqui
+  confia, e só em HTTPS (nada de tráfego sem criptografia).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

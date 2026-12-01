@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">I.R.I.S</string>
+    <string name="title_activity_main">I.R.I.S</string>
+    <string name="package_name">br.iris.seguranca</string>
+    <string name="custom_url_scheme">br.iris.seguranca</string>
+</resources>

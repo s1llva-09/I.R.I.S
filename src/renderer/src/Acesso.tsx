@@ -430,6 +430,7 @@ export function SecaoUsuarios({
                 {u.login} · {NOME_PAPEL[u.papel]}
               </small>
             </span>
+            {u.papel === 'convidado' && <GruposDoConvidado usuarioId={u.id} />}
             {u.id === usuario.id ? (
               <span className="acesso-voce">você</span>
             ) : (
@@ -557,5 +558,46 @@ export function SecaoUsuarios({
         <p className="acesso-vazio">Nenhuma aprovação registrada ainda.</p>
       )}
     </section>
+  )
+}
+
+/** Os grupos que o convidado pode ver. Sem nenhum marcado, ele não vê câmera alguma. */
+function GruposDoConvidado({ usuarioId }: { usuarioId: string }): JSX.Element {
+  const [grupos, setGrupos] = useState<GrupoCamera[]>([])
+  const [liberados, setLiberados] = useState<string[]>([])
+  const [erro, setErro] = useState('')
+  useEffect(() => {
+    void Promise.all([window.api.grupos.listar(), window.api.grupos.convidado(usuarioId)])
+      .then(([g, l]) => {
+        setGrupos(g)
+        setLiberados(l)
+      })
+      .catch(() => {})
+  }, [usuarioId])
+  if (!grupos.length)
+    return <small className="acesso-grupos-convidado">Crie grupos para liberar câmeras.</small>
+  return (
+    <span className="acesso-grupos-convidado" role="group" aria-label="Grupos liberados">
+      {grupos.map((g) => (
+        <label key={g.id}>
+          <input
+            type="checkbox"
+            checked={liberados.includes(g.id)}
+            onChange={(e) => {
+              const novo = e.target.checked
+                ? [...liberados, g.id]
+                : liberados.filter((x) => x !== g.id)
+              setLiberados(novo)
+              window.api.grupos
+                .definirConvidado(usuarioId, novo)
+                .then(() => setErro(''))
+                .catch((falha) => setErro(erroLimpo(falha)))
+            }}
+          />
+          {g.nome}
+        </label>
+      ))}
+      {erro && <em role="alert">{erro}</em>}
+    </span>
   )
 }

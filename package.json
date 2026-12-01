@@ -30,6 +30,9 @@
     "teste:estoque": "electron-vite build && electron out/main/teste-estoque.js",
     "teste:migracao": "electron-vite build && electron out/main/teste-migracao.js",
     "teste:acesso": "electron-vite build && electron out/main/teste-acesso.js",
+    "teste:grupos": "electron-vite build && electron out/main/teste-grupos.js",
+    "teste:nuvem": "electron-vite build && electron out/main/teste-nuvem.js",
+    "teste:fcm": "electron-vite build && electron out/main/teste-fcm.js",
     "teste:interface": "npm run build && node testes/interface.cjs",
     "teste:vigilancia": "electron-vite build && node testes/vigilancia.cjs",
     "teste:detector": "electron-vite build && node testes/detector.cjs"

@@ -19,6 +19,7 @@ import {
   type EventoVigilancia
 } from '../shared/vigilancia'
 import type { criarCentralCameras } from './centralCameras'
+import { camerasAtivasDoFora, gruposEmPrivacidade, listarGrupos } from './grupos'
 
 export class Vigilancia {
   private modo: EstadoVigilancia['modo'] = 'desarmado'
@@ -31,6 +32,8 @@ export class Vigilancia {
   private fila: FilaAlertas
   private porAgenda = false
   private tentativaAgenda = 0
+  /** Grupos do "Fora de casa por grupo". Vazio = todas as câmeras com área. */
+  private escopo: string[] = []
   constructor(private central: ReturnType<typeof criarCentralCameras>) {
     this.motor = new VigiaMotor({
       listar: () => central.listar(),
@@ -51,8 +54,30 @@ export class Vigilancia {
   ativo(): boolean {
     return this.modo === 'armado' || this.modo === 'preparando'
   }
+  /**
+   * As câmeras que o Fora de casa analisa de fato: as que têm área marcada,
+   * dentro dos grupos escolhidos ao armar, e fora de qualquer grupo em
+   * privacidade (privacidade vence: com gente em casa, as internas param).
+   */
+  private camerasAtivas(ajustes: AjustesVigilancia): AjustesVigilancia['cameras'] {
+    return camerasAtivasDoFora(ajustes.cameras, this.escopo)
+  }
   protegido(id: string): boolean {
-    return this.ativo() && this.ajustes().cameras.some((c) => c.cameraId === id)
+    return this.ativo() && this.camerasAtivas(this.ajustes()).some((c) => c.cameraId === id)
+  }
+  /** Depois de mudar a privacidade de um grupo: reaponta o motor sem desarmar o resto. */
+  atualizarEscopo(): void {
+    if (this.modo !== 'armado') return
+    const ajustes = validarAjustes(this.ajustes())
+    const ativas = this.camerasAtivas(ajustes)
+    if (!ativas.length) {
+      this.desarmar(false)
+      this.modo = 'erro'
+      this.erro =
+        'Todas as câmeras protegidas estão em privacidade. Desligue a privacidade de um grupo.'
+      return
+    }
+    this.motor.armar({ ...ajustes, cameras: ativas })
   }
   salvar(valor: AjustesVigilancia): void {
     if (this.ativo())
@@ -65,6 +90,7 @@ export class Vigilancia {
   estado(): EstadoVigilancia {
     return {
       modo: this.modo,
+      grupos: [...this.escopo],
       erro: this.erro,
       modelo: 'YOLOS tiny · pessoas · processamento local',
       ajustes: this.ajustes(),
@@ -73,10 +99,23 @@ export class Vigilancia {
       notificacoes: estadoPush()
     }
   }
-  async armar(agenda = false): Promise<void> {
+  async armar(agenda = false, grupos: string[] = []): Promise<void> {
     if (this.ativo()) return
     const ajustes = validarAjustes(this.ajustes())
     if (!ajustes.cameras.length) throw new Error('Marque uma área em pelo menos uma câmera.')
+    const existentes = new Set(listarGrupos().map((g) => g.id))
+    const escolhidos = [...new Set(Array.isArray(grupos) ? grupos : [])]
+    if (escolhidos.some((g) => !existentes.has(g)))
+      throw new Error('Um dos grupos não existe mais.')
+    // Pela agenda, sempre a casa toda; por grupo, só o que a pessoa escolheu.
+    this.escopo = agenda ? [] : escolhidos
+    const ativas = this.camerasAtivas(ajustes)
+    if (!ativas.length)
+      throw new Error(
+        gruposEmPrivacidade().length
+          ? 'As câmeras com área deste grupo estão em privacidade.'
+          : 'Nenhuma câmera com área protegida nos grupos escolhidos.'
+      )
     if (ajustes.cameras.some((c) => !this.central.listar().some((x) => x.id === c.cameraId)))
       throw new Error('Uma câmera protegida foi removida.')
     const ciclo = ++this.ciclo
@@ -87,11 +126,11 @@ export class Vigilancia {
     try {
       await this.detector.iniciar()
       if (ciclo !== this.ciclo) return
-      for (const c of ajustes.cameras) {
+      for (const c of ativas) {
         await this.central.conectar(c.cameraId)
         if (ciclo !== this.ciclo) return
       }
-      this.motor.armar(ajustes)
+      this.motor.armar({ ...ajustes, cameras: ativas })
       this.modo = 'armado'
     } catch (e) {
       if (ciclo !== this.ciclo) return
@@ -103,6 +142,7 @@ export class Vigilancia {
   }
   desarmar(desligarAgenda = true): void {
     this.ciclo++
+    this.escopo = []
     this.motor.parar()
     this.detector.parar()
     this.modo = 'desarmado'

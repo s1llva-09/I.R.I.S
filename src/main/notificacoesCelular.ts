@@ -3,7 +3,17 @@ import webpush from 'web-push'
 import { randomUUID } from 'crypto'
 import { lerConfig, gravarConfig } from './banco'
 import type { EventoVigilancia } from '../shared/vigilancia'
-type Dispositivo = { id: string; nome: string; subscription: webpush.PushSubscription }
+import { enviarFcm } from './fcm'
+type Dispositivo = {
+  id: string
+  nome: string
+  /** Web Push (navegador, PWA instalado). */
+  subscription?: webpush.PushSubscription
+  /** Token do Firebase (app Android). Um aparelho tem um ou outro. */
+  fcm?: string
+  /** Dono da sessão que ativou os alertas. Aparelhos de antes disso não têm. */
+  usuarioId?: string
+}
 const dispositivos = (): Dispositivo[] => (lerConfig('celularesPush') as Dispositivo[] | null) ?? []
 export function estadoPush(): {
   configurado: boolean
@@ -30,7 +40,11 @@ function chaves(): { publicKey: string; privateKey: string } {
 export function chavePublicaPush(): string {
   return chaves().publicKey
 }
-export function cadastrarPush(subscription: webpush.PushSubscription, nome: string): void {
+export function cadastrarPush(
+  subscription: webpush.PushSubscription,
+  nome: string,
+  usuarioId?: string
+): void {
   let url: URL
   try {
     url = new URL(subscription?.endpoint)
@@ -65,13 +79,66 @@ export function cadastrarPush(subscription: webpush.PushSubscription, nome: stri
   )
     throw new Error('Chaves de notificação inválidas.')
   const ds = dispositivos(),
-    antigo = ds.find((d) => d.subscription.endpoint === subscription.endpoint)
+    antigo = ds.find((d) => d.subscription?.endpoint === subscription.endpoint)
   if (!antigo && ds.length >= 5)
     throw new Error('Limite de cinco celulares. Remova um no computador.')
   const d = {
     id: antigo?.id ?? randomUUID(),
     nome: String(nome || 'Meu celular').slice(0, 60),
-    subscription
+    subscription,
+    usuarioId
+  }
+  gravarConfig('celularesPush', antigo ? ds.map((x) => (x.id === d.id ? d : x)) : [...ds, d])
+}
+/**
+ * Aviso avulso (pedido de aprovação) para os aparelhos de algumas contas. O
+ * texto não leva o comando: quem abre vê os detalhes depois do PIN de sessão.
+ */
+export async function avisarContas(
+  contas: Set<string>,
+  aviso: { title: string; body: string; id: string },
+  enviar: typeof webpush.sendNotification = (s, p, o) => webpush.sendNotification(s, p, o)
+): Promise<number> {
+  const alvo = dispositivos().filter((d) => d.usuarioId && contas.has(d.usuarioId))
+  if (!alvo.length) return 0
+  const keys = chaves()
+  let entregues = 0
+  for (const d of alvo) {
+    try {
+      if (d.fcm) {
+        await enviarFcm(d.fcm, aviso, 120)
+        entregues++
+        continue
+      }
+      await enviar(d.subscription!, JSON.stringify(aviso), {
+        TTL: 120,
+        timeout: 15000,
+        vapidDetails: {
+          subject: 'mailto:admin@iris.local',
+          publicKey: keys.publicKey,
+          privateKey: keys.privateKey
+        }
+      })
+      entregues++
+    } catch (erro) {
+      if ([404, 410].includes((erro as { statusCode?: number }).statusCode ?? 0)) removerPush(d.id)
+    }
+  }
+  return entregues
+}
+/** App Android: guarda o token do Firebase como mais um aparelho de alerta. */
+export function cadastrarFcm(token: string, nome: string, usuarioId: string): void {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_:-]{20,4096}$/.test(token))
+    throw new Error('Token do Firebase inválido.')
+  const ds = dispositivos(),
+    antigo = ds.find((d) => d.fcm === token)
+  if (!antigo && ds.length >= 5)
+    throw new Error('Limite de cinco celulares. Remova um no computador.')
+  const d: Dispositivo = {
+    id: antigo?.id ?? randomUUID(),
+    nome: String(nome || 'App I.R.I.S').slice(0, 60),
+    fcm: token,
+    usuarioId
   }
   gravarConfig('celularesPush', antigo ? ds.map((x) => (x.id === d.id ? d : x)) : [...ds, d])
 }
@@ -130,19 +197,21 @@ export class FilaAlertas {
         if (ciclo !== this.versao) return
         if (enviados.includes(d.id) || !dispositivos().some((atual) => atual.id === d.id)) continue
         try {
-          await this.enviar(
-            d.subscription,
-            JSON.stringify({ title: `I.R.I.S · ${e.camera}`, body: e.texto, id: e.id }),
-            {
-              TTL: 3600,
-              timeout: 15000,
-              vapidDetails: {
-                subject: 'mailto:admin@iris.local',
-                publicKey: keys.publicKey,
-                privateKey: keys.privateKey
-              }
+          const aviso = { title: `I.R.I.S · ${e.camera}`, body: e.texto, id: e.id }
+          if (d.fcm) {
+            await enviarFcm(d.fcm, aviso)
+            enviados.push(d.id)
+            continue
+          }
+          await this.enviar(d.subscription!, JSON.stringify(aviso), {
+            TTL: 3600,
+            timeout: 15000,
+            vapidDetails: {
+              subject: 'mailto:admin@iris.local',
+              publicKey: keys.publicKey,
+              privateKey: keys.privateKey
             }
-          )
+          })
           enviados.push(d.id)
         } catch (erro) {
           if ([404, 410].includes((erro as { statusCode?: number }).statusCode ?? 0))

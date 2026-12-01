@@ -1,7 +1,8 @@
 # I.R.I.S — Melhorias planejadas
 
-> Status: **Fase 1 em andamento** · Etapas 1 e 2 implementadas e testadas (`npm run teste:acesso`,
-> `teste:vigilancia`, `teste:interface`). Etapas 3 e 4 e toda a Fase 2 continuam planejadas.
+> Status: **Fase 1 concluída** · Etapas 1 a 4 implementadas e testadas (`npm run teste:acesso`,
+> `teste:grupos`, `teste:vigilancia`, `teste:interface`). Próximo: Supabase como banco principal,
+> com cópia no PC. A Fase 2 continua planejada.
 
 Este documento descreve as próximas melhorias da I.R.I.S, em duas fases:
 
@@ -178,16 +179,22 @@ Ficam para depois, para não comprometer o prazo do TCC:
   `aprovacoes_assistente`, com quem pediu e quem aprovou, visível em Configurações.
 - **5 erros de PIN ou senha** seguram novas tentativas por 5 minutos e viram um evento de sistema:
   entram no histórico, no relatório CSV e na fila de alertas dos celulares.
-- **Convidado:** hoje só vê as câmeras (nenhuma ação). O "só grupos liberados" depende da Etapa 3.
+- **Convidado:** só vê as câmeras dos grupos liberados (nenhum grupo liberado, nenhuma câmera), sem histórico e sem ações. O filtro vale na central e no celular, e é aplicado no main.
 - **Celular:** cada aparelho troca o link de pareamento por um token próprio, ligado a quem gerou o
   QR. Pareamentos de antes das contas não voltam sozinhos: é preciso gerar um QR novo.
-- [ ] **Etapa 3 — Grupos de câmeras**
-  - [ ] Criar, editar e remover grupos
-  - [ ] Filtro por grupo na central
-  - [ ] Acesso de convidado por grupo
-- [ ] **Etapa 4 — Proteção e privacidade por grupo**
-  - [ ] Modo "Fora de casa" por grupo
-  - [ ] Privacidade por grupo
+- **Supabase como banco principal, com cópia no PC.** Contas (com hash, nunca a senha), grupos,
+  acesso de convidado, aprovações e eventos (só texto) vão para o Supabase. O PC grava local primeiro
+  e põe cada mudança numa fila (`fila_nuvem`), enviada em ordem a cada 15 s. Sem internet a fila
+  espera e o painel segue funcionando. Um PC novo, sem contas, restaura tudo do Supabase ao abrir.
+  **Rostos e imagens nunca sobem:** o reconhecimento é do painel. Esquema em `supabase/001_iris.sql`
+  (RLS ligado, só a chave secreta da central acessa). Teste: `npm run teste:nuvem`.
+- [x] **Etapa 3 — Grupos de câmeras**
+  - [x] Criar, editar e remover grupos
+  - [x] Filtro por grupo na central
+  - [x] Acesso de convidado por grupo (também no celular dele)
+- [x] **Etapa 4 — Proteção e privacidade por grupo**
+  - [x] Modo "Fora de casa" por grupo
+  - [x] Privacidade por grupo (pausa as câmeras e tira da análise sem desarmar os outros grupos)
 
 ---
 
@@ -199,9 +206,9 @@ Cada item abaixo deve virar pelo menos um teste automatizado:
 - [x] 5 PINs errados bloqueiam o painel e geram alerta para o Admin.
 - [x] Painel bloqueado mostra as câmeras, mas não permite nenhuma ação.
 - [x] Morador **não** consegue editar áreas protegidas, nem chamando a função diretamente.
-- [ ] Convidado só vê as câmeras dos grupos liberados para ele. *(Etapa 3)*
+- [x] Convidado só vê as câmeras dos grupos liberados para ele.
 - [x] Pedido de ação de nível 3 feito por Morador gera aprovação para o Admin e **não** executa sozinho.
-- [ ] Privacidade no grupo "Internas" desliga só as internas; as externas continuam analisando. *(Etapa 4)*
+- [x] Privacidade no grupo "Internas" desliga só as internas; as externas continuam analisando.
 - [x] Senhas e PINs não aparecem em texto puro em nenhum arquivo ou banco.
 
 ---
@@ -238,6 +245,17 @@ O que fica igual: a análise continua **dentro do painel**, sem mandar vídeo pa
 ## 10. Aplicativo para celular
 
 Evolução do "Íris no celular" (hoje um PWA com notificações). O app passa a ser o controle remoto da casa:
+
+**Feito (primeiro passo):** o Íris móvel deixou de ser só consulta. Pela conta da sessão do aparelho, ele
+liga e desliga o "Fora de casa" (na casa toda ou por grupo), pausa e retoma grupos em privacidade e
+mostra os pedidos de nível 3 para o Admin, que aprova **digitando o PIN** (o celular pareado não basta).
+O pedido gera um aviso no celular dos Admins, sem o comando no texto. Responder pelo celular fecha o
+modal no painel. A permissão é conferida no main pelo papel da conta do aparelho: Convidado não manda
+comando. Teste: `npm run teste:vigilancia` (seção Íris móvel).
+
+**Ainda falta:** vídeo ao vivo (WebRTC), cadastro de rosto pelo celular, relay sem VPN e o APK nativo. O
+APK em WebView (Capacitor) perde o push do navegador; ele só vale a pena junto com o Firebase Cloud
+Messaging, que precisa de um projeto Firebase da casa.
 
 | Função | Como |
 |---|---|

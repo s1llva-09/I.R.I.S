@@ -7,16 +7,19 @@ import { certificadoLocal } from './tlsLocal'
 import { safeStorage, nativeImage } from 'electron'
 import icon from '../../resources/icon.png?asset'
 import { lerConfig, gravarConfig } from './banco'
-import { chavePublicaPush, cadastrarPush, revogarPush } from './notificacoesCelular'
+import { chavePublicaPush, cadastrarFcm, cadastrarPush, revogarPush } from './notificacoesCelular'
 import { paginaCelular, workerCelular } from './paginaCelular'
 import type { EstadoVigilancia } from '../shared/vigilancia'
 import type { criarCentralCameras } from './centralCameras'
 import {
   criarSessaoCelular,
   encerrarSessaoCelular,
+  pode,
   sessaoCelular,
-  VALIDADE_CELULAR
+  VALIDADE_CELULAR,
+  type Usuario
 } from './acesso'
+import { camerasVisiveis, listarGrupos } from './grupos'
 import { revogarSessoesCelular } from './banco'
 
 export function enderecosPrivados(): string[] {
@@ -30,6 +33,36 @@ export function enderecosPrivados(): string[] {
       )
     )
 }
+/**
+ * O que o celular pode mandar fazer. Quem implementa é o index.ts (o mesmo
+ * caminho dos botões do painel); a permissão é checada aqui, pela conta da
+ * sessão do aparelho, e de novo lá dentro.
+ */
+/** O painel de reconhecimento do PC, resumido para o celular (sem descritor, sem foto guardada). */
+export type ResumoReconhecimento = {
+  /** Há leitura recente do sensor (câmera ligada e analisando). */
+  sensor: boolean
+  rostos: number
+  desconhecidos: number
+  conhecidos: string[]
+  autorizados: string[]
+  alarmes: { momento: string; texto: string }[]
+  momento: number
+  /** Só com "Guardar miniaturas" ligado no PC: a imagem do visor vai para o celular. */
+  temImagem: boolean
+}
+
+export type ComandosCelular = {
+  reconhecimento: () => ResumoReconhecimento
+  imagemVisao: () => Buffer | null
+  armar: (grupos: string[]) => Promise<void>
+  desarmar: () => void
+  privacidade: (id: string, ligar: boolean, quem: Usuario) => void
+  /** Pedidos de aprovação esperando resposta (o celular só lista para Admin). */
+  aprovacoes: () => { id: string; acao: string; nivel: number; solicitante: string }[]
+  responder: (id: string, ok: boolean, quem: Usuario, pin: string) => { ok: boolean; erro?: string }
+}
+
 export class AcessoRemoto {
   private servidor: ReturnType<typeof httpsServer> | null = null
   private certificado: ReturnType<typeof httpServer> | null = null
@@ -47,7 +80,8 @@ export class AcessoRemoto {
   }
   constructor(
     private central: ReturnType<typeof criarCentralCameras>,
-    private vigia: () => EstadoVigilancia
+    private vigia: () => EstadoVigilancia,
+    private comandos: ComandosCelular | null = null
   ) {}
   revogar(): void {
     this.parar()
@@ -87,8 +121,6 @@ export class AcessoRemoto {
       !!this.segredo &&
       /^[a-f0-9]{64}$/.test(valor) &&
       timingSafeEqual(Buffer.from(valor), Buffer.from(this.segredo))
-    /** A sessão deste aparelho: válida, não revogada, de um usuário ativo. */
-    const sessaoValida = (token: string): boolean => sessaoCelular(token) !== null
     const server = httpsServer(
       { key: tls.key, cert: tls.cert, minVersion: 'TLSv1.2' },
       (req, res) => {
@@ -177,21 +209,44 @@ export class AcessoRemoto {
           res.writeHead(204).end()
           return
         }
-        if (!sessaoValida(cookie)) {
+        const usuario = sessaoCelular(cookie)
+        if (!usuario) {
           res.writeHead(403).end()
           return
         }
+        // O celular vê o mesmo que a conta veria na central: convidado, só os
+        // grupos liberados e nenhum histórico.
+        const visiveis = camerasVisiveis(usuario)
+        const ve = (id: string): boolean => !visiveis || visiveis.has(id)
+        const veEventos = pode(usuario.papel, 'eventos.ver')
         if (url.pathname === '/seguranca' && req.method === 'GET') {
           const v = this.vigia()
           res.writeHead(200, { 'content-type': 'application/json' }).end(
             JSON.stringify({
               modo: v.modo,
               erro: v.erro,
-              cameras: v.cameras.map((c) => ({
-                ...c,
-                nome: this.central.listar().find((x) => x.id === c.id)?.nome ?? 'Câmera'
-              })),
-              eventos: v.eventos.slice(0, 50).map((e) => ({
+              cameras: v.cameras
+                .filter((c) => ve(c.id))
+                .map((c) => ({
+                  ...c,
+                  nome: this.central.listar().find((x) => x.id === c.id)?.nome ?? 'Câmera'
+                })),
+              grupoArmado: v.grupos ?? [],
+              // Convidado não vê quem está cadastrado nem o histórico.
+              reconhecimento: veEventos && this.comandos ? this.comandos.reconhecimento() : null,
+              grupos: listarGrupos()
+                .filter((g) => g.cameras.some(ve))
+                .map(({ id, nome, cor, privacidade }) => ({ id, nome, cor, privacidade })),
+              pode: {
+                armar: pode(usuario.papel, 'protecao.armar'),
+                privacidade: pode(usuario.papel, 'privacidade'),
+                aprovar: pode(usuario.papel, 'aprovar.nivel3')
+              },
+              aprovacoes:
+                this.comandos && pode(usuario.papel, 'aprovar.nivel3')
+                  ? this.comandos.aprovacoes()
+                  : [],
+              eventos: (veEventos ? v.eventos.slice(0, 50) : []).map((e) => ({
                 id: e.id,
                 momento: e.momento,
                 camera: e.camera,
@@ -204,7 +259,7 @@ export class AcessoRemoto {
         }
         if (url.pathname.startsWith('/evento/') && req.method === 'GET') {
           const evento = this.vigia().eventos.find((e) => e.id === url.pathname.slice(8))
-          if (!evento?.imagem) {
+          if (!veEventos || !evento?.imagem) {
             res.writeHead(404).end()
             return
           }
@@ -222,7 +277,7 @@ export class AcessoRemoto {
           }
           return
         }
-        if (url.pathname === '/push/inscrever' && req.method === 'POST') {
+        if (url.pathname === '/push/fcm' && req.method === 'POST') {
           let corpo = ''
           req.on('data', (d) => {
             corpo += d
@@ -230,9 +285,10 @@ export class AcessoRemoto {
           })
           req.on('end', () => {
             try {
-              if (!sessaoValida(cookie)) throw new Error('Acesso revogado.')
+              const quem = sessaoCelular(cookie)
+              if (!quem) throw new Error('Acesso revogado.')
               const d = JSON.parse(corpo)
-              cadastrarPush(d.subscription, d.nome)
+              cadastrarFcm(d.token, d.nome, quem.id)
               res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
             } catch (e) {
               res
@@ -242,24 +298,103 @@ export class AcessoRemoto {
           })
           return
         }
+        if (url.pathname === '/push/inscrever' && req.method === 'POST') {
+          let corpo = ''
+          req.on('data', (d) => {
+            corpo += d
+            if (corpo.length > 5000) req.destroy()
+          })
+          req.on('end', () => {
+            try {
+              if (!sessaoCelular(cookie)) throw new Error('Acesso revogado.')
+              const d = JSON.parse(corpo)
+              cadastrarPush(d.subscription, d.nome, usuario.id)
+              res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+            } catch (e) {
+              res
+                .writeHead(400, { 'content-type': 'application/json' })
+                .end(JSON.stringify({ erro: (e as Error).message }))
+            }
+          })
+          return
+        }
+        if (url.pathname === '/acao' && req.method === 'POST') {
+          let corpo = ''
+          req.on('data', (d) => {
+            corpo += d
+            if (corpo.length > 2000) req.destroy()
+          })
+          req.on('end', async () => {
+            const responder = (status: number, dados: object): void =>
+              void res
+                .writeHead(status, { 'content-type': 'application/json' })
+                .end(JSON.stringify(dados))
+            try {
+              // A sessão pode ter sido revogada enquanto o corpo chegava.
+              const quem = sessaoCelular(cookie)
+              if (!quem || !this.comandos) return responder(403, { erro: 'Acesso revogado.' })
+              const d = JSON.parse(corpo) as Record<string, unknown>
+              const exigirDoCelular = (acao: Parameters<typeof pode>[1]): void => {
+                if (!pode(quem.papel, acao)) throw new Error('Sua conta não pode fazer isso.')
+              }
+              if (d.tipo === 'armar') {
+                exigirDoCelular('protecao.armar')
+                const grupos = Array.isArray(d.grupos) ? d.grupos.map(String).slice(0, 50) : []
+                await this.comandos.armar(grupos)
+              } else if (d.tipo === 'desarmar') {
+                exigirDoCelular('protecao.armar')
+                this.comandos.desarmar()
+              } else if (d.tipo === 'privacidade') {
+                exigirDoCelular('privacidade')
+                this.comandos.privacidade(String(d.id), d.ligar === true, quem)
+              } else if (d.tipo === 'aprovar') {
+                exigirDoCelular('aprovar.nivel3')
+                const r = this.comandos.responder(
+                  String(d.id),
+                  d.ok === true,
+                  quem,
+                  String(d.pin ?? '')
+                )
+                if (!r.ok) throw new Error(r.erro)
+              } else throw new Error('Comando desconhecido.')
+              responder(200, {})
+            } catch (e) {
+              responder(400, { erro: (e as Error).message })
+            }
+          })
+          return
+        }
+        if (url.pathname === '/visao' && req.method === 'GET') {
+          const jpeg = veEventos ? this.comandos?.imagemVisao() : null
+          if (!jpeg) {
+            res.writeHead(404).end()
+            return
+          }
+          res.writeHead(200, { 'content-type': 'image/jpeg' }).end(jpeg)
+          return
+        }
         if (url.pathname === '/estado' && req.method === 'GET') {
           res.writeHead(200, { 'content-type': 'application/json' }).end(
             JSON.stringify(
-              this.central.listar().map((c) => {
-                const q = this.central.quadro(c.id)
-                return {
-                  id: c.id,
-                  nome: c.nome,
-                  ambiente: c.ambiente,
-                  sinal: !!q && !q.foto && Date.now() - q.momento < 6000
-                }
-              })
+              this.central
+                .listar()
+                .filter((c) => ve(c.id))
+                .map((c) => {
+                  const q = this.central.quadro(c.id)
+                  return {
+                    id: c.id,
+                    nome: c.nome,
+                    ambiente: c.ambiente,
+                    sinal: !!q && !q.foto && Date.now() - q.momento < 6000
+                  }
+                })
             )
           )
           return
         }
         if (url.pathname.startsWith('/frame/') && req.method === 'GET') {
-          const q = this.central.quadro(url.pathname.slice(7))
+          const idQuadro = url.pathname.slice(7)
+          const q = ve(idQuadro) ? this.central.quadro(idQuadro) : null
           if (!q || q.foto || Date.now() - q.momento > 6000) {
             res.writeHead(410).end()
             return

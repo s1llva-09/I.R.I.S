@@ -114,7 +114,8 @@ const api = {
     estado: () => ipcRenderer.invoke('vigilancia:estado'),
     salvar: (valor: import('../shared/vigilancia').AjustesVigilancia) =>
       ipcRenderer.invoke('vigilancia:salvar', valor),
-    armar: () => ipcRenderer.invoke('vigilancia:armar'),
+    /** Sem grupos = a casa toda; com grupos = só as câmeras deles. */
+    armar: (grupos?: string[]) => ipcRenderer.invoke('vigilancia:armar', grupos),
     desarmar: () => ipcRenderer.invoke('vigilancia:desarmar'),
     limpar: () => ipcRenderer.invoke('vigilancia:limpar'),
     exportar: (): Promise<{ cancelado: true } | { caminho: string; linhas: number }> =>
@@ -198,6 +199,8 @@ const api = {
   aoPedirAprovacao: (
     cb: (id: string, nome: string, args: string, risco: Avaliacao) => void
   ): (() => void) => ouvir('aprovacao:pedido', cb),
+  /** O pedido fechou em outro lugar (celular do Admin ou tempo esgotado). */
+  aoEncerrarAprovacao: (cb: (id: string) => void): (() => void) => ouvir('aprovacao:encerrada', cb),
 
   /** Destrava o main. O id amarra a resposta ao pedido que a originou. */
   responderAprovacao: (
@@ -207,6 +210,25 @@ const api = {
     credencial?: { login: string; pin: string }
   ): Promise<{ ok: boolean; erro?: string }> =>
     ipcRenderer.invoke('aprovacao:responder', id, ok, credencial),
+
+  /** Supabase: banco principal na nuvem. O PC guarda uma cópia e manda a fila. */
+  nuvem: {
+    estado: () => ipcRenderer.invoke('nuvem:estado'),
+    sincronizar: () => ipcRenderer.invoke('nuvem:sincronizar')
+  },
+
+  /** Grupos de câmeras: filtro, convidado, Fora de casa e privacidade por grupo. */
+  grupos: {
+    listar: () => ipcRenderer.invoke('grupos:listar'),
+    salvar: (grupo: { id?: string; nome: string; cor: string; cameras: string[] }) =>
+      ipcRenderer.invoke('grupos:salvar', grupo),
+    remover: (id: string) => ipcRenderer.invoke('grupos:remover', id),
+    privacidade: (id: string, ligar: boolean) =>
+      ipcRenderer.invoke('grupos:privacidade', id, ligar),
+    convidado: (usuarioId: string) => ipcRenderer.invoke('grupos:convidado', usuarioId),
+    definirConvidado: (usuarioId: string, grupos: string[]) =>
+      ipcRenderer.invoke('grupos:definirConvidado', usuarioId, grupos)
+  },
 
   /** Login, PIN, usuários e aparelhos. A regra mora no main (acesso.ts). */
   acesso: {

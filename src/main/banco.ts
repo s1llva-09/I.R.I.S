@@ -56,6 +56,54 @@ export const CAMINHO_BANCO = bancoDeTeste ?? join(app.getPath('userData'), 'iris
 
 const db = new Database(CAMINHO_BANCO)
 
+/**
+ * FILA DE ENVIO PARA A NUVEM (Supabase como banco principal, cópia no PC).
+ *
+ * Toda gravação de conta, grupo, aprovação ou evento entra aqui na MESMA
+ * operação local; o nuvem.ts manda a fila quando há internet. Sem internet,
+ * nada se perde e o painel continua funcionando: a fila só espera.
+ */
+db.exec(`CREATE TABLE IF NOT EXISTS fila_nuvem (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tabela TEXT NOT NULL,
+  acao TEXT NOT NULL CHECK (acao IN ('upsert', 'delete')),
+  filtro TEXT,
+  dados TEXT,
+  criado_em INTEGER NOT NULL
+)`)
+/** Desligado só durante a restauração vinda da nuvem: o que veio de lá não volta para lá. */
+let espelhar = true
+function paraNuvem(
+  tabela: string,
+  acao: 'upsert' | 'delete',
+  filtro: string | null,
+  dados: object | null
+): void {
+  if (!espelhar) return
+  db.prepare(
+    'INSERT INTO fila_nuvem (tabela, acao, filtro, dados, criado_em) VALUES (?,?,?,?,?)'
+  ).run(tabela, acao, filtro, dados ? JSON.stringify(dados) : null, Date.now())
+}
+const igual = (coluna: string, valor: string | number): string =>
+  `${coluna}=eq.${encodeURIComponent(String(valor))}`
+
+export type ItemFila = {
+  id: number
+  tabela: string
+  acao: 'upsert' | 'delete'
+  filtro: string | null
+  dados: string | null
+}
+export function filaNuvem(limite = 50): ItemFila[] {
+  return db.prepare('SELECT * FROM fila_nuvem ORDER BY id LIMIT ?').all(limite) as ItemFila[]
+}
+export function tamanhoFilaNuvem(): number {
+  return (db.prepare('SELECT COUNT(*) AS n FROM fila_nuvem').get() as { n: number }).n
+}
+export function confirmarFilaNuvem(id: number): void {
+  db.prepare('DELETE FROM fila_nuvem WHERE id = ?').run(id)
+}
+
 // WAL: leitura e escrita ao mesmo tempo sem travar.
 // Importante porque o dashboard lê enquanto o agente escreve.
 db.pragma('journal_mode = WAL')
@@ -999,6 +1047,18 @@ export function limparSeguranca(tipo: 'imagens' | 'historico'): void {
 db.exec(
   `CREATE TABLE IF NOT EXISTS eventos_perimetro (id TEXT PRIMARY KEY, momento INTEGER NOT NULL, dados TEXT NOT NULL)`
 )
+function eventoParaNuvem(e: import('../shared/vigilancia').EventoVigilancia): object {
+  // Só texto: a imagem do momento fica no painel.
+  return {
+    id: e.id,
+    momento: e.momento,
+    camera_id: e.cameraId,
+    camera: e.camera,
+    tipo: e.tipo,
+    texto: e.texto,
+    entrega: e.entrega
+  }
+}
 export function salvarEventoPerimetro(
   evento: import('../shared/vigilancia').EventoVigilancia
 ): void {
@@ -1007,6 +1067,7 @@ export function salvarEventoPerimetro(
     evento.momento,
     JSON.stringify(evento)
   )
+  paraNuvem('eventos', 'upsert', null, eventoParaNuvem(evento))
   db.prepare(
     'DELETE FROM eventos_perimetro WHERE id NOT IN (SELECT id FROM eventos_perimetro ORDER BY momento DESC LIMIT 500)'
   ).run()
@@ -1015,9 +1076,11 @@ export function listarEventosPerimetro(
   dias = 7,
   apenasPendentes = false
 ): import('../shared/vigilancia').EventoVigilancia[] {
-  db.prepare('DELETE FROM eventos_perimetro WHERE momento < ?').run(
-    Date.now() - Math.max(1, Math.min(30, dias)) * 86400000
-  )
+  const limite = Date.now() - Math.max(1, Math.min(30, dias)) * 86400000
+  // A retenção é regra de privacidade: o que sai daqui sai da nuvem também.
+  // Só enfileira quando apagou algo (isto roda a cada leitura).
+  if (db.prepare('DELETE FROM eventos_perimetro WHERE momento < ?').run(limite).changes)
+    paraNuvem('eventos', 'delete', `momento=lt.${limite}`, null)
   const consulta = apenasPendentes
     ? "SELECT dados FROM eventos_perimetro WHERE json_extract(dados, '$.entrega') = 'pendente' ORDER BY momento ASC LIMIT 500"
     : 'SELECT dados FROM eventos_perimetro ORDER BY momento DESC LIMIT 500'
@@ -1025,6 +1088,7 @@ export function listarEventosPerimetro(
 }
 export function apagarEventosPerimetro(): void {
   db.prepare('DELETE FROM eventos_perimetro').run()
+  paraNuvem('eventos', 'delete', 'id=not.is.null', null)
 }
 
 /** Os alarmes de vigilância, do mais recente pro mais antigo (2.6). */
@@ -1096,6 +1160,7 @@ export function inserirUsuario(u: UsuarioBanco): void {
   db.prepare(
     'INSERT INTO usuarios (id, nome, login, senha_hash, pin_hash, papel, ativo, criado_em) VALUES (?,?,?,?,?,?,?,?)'
   ).run(u.id, u.nome, u.login, u.senha_hash, u.pin_hash, u.papel, u.ativo, u.criado_em)
+  paraNuvem('usuarios', 'upsert', null, { ...u })
 }
 export function atualizarCredencial(
   id: string,
@@ -1104,11 +1169,16 @@ export function atualizarCredencial(
 ): void {
   // O nome da coluna vem de uma união fixa, nunca do usuário.
   db.prepare(`UPDATE usuarios SET ${campo} = ? WHERE id = ?`).run(hash, id)
+  const u = usuarioPorId(id)
+  if (u) paraNuvem('usuarios', 'upsert', null, { ...u })
 }
 export function removerUsuarioBanco(id: string): void {
   db.transaction(() => {
     db.prepare('UPDATE sessoes_celular SET revogada = 1 WHERE usuario_id = ?').run(id)
+    db.prepare('DELETE FROM acesso_convidado WHERE usuario_id = ?').run(id)
     db.prepare('DELETE FROM usuarios WHERE id = ?').run(id)
+    // Na nuvem, o acesso do convidado sai junto (on delete cascade).
+    paraNuvem('usuarios', 'delete', igual('id', id), null)
   })()
 }
 
@@ -1151,9 +1221,19 @@ export function registrarAprovacao(a: {
   aprovado_por: string | null
   status: 'aprovada' | 'recusada' | 'expirada'
 }): void {
+  const linha = { ...a, acao: a.acao.slice(0, 500), criado_em: Date.now() }
   db.prepare(
     'INSERT INTO aprovacoes_assistente (id, acao, nivel, solicitado_por, aprovado_por, status, criado_em) VALUES (?,?,?,?,?,?,?)'
-  ).run(a.id, a.acao.slice(0, 500), a.nivel, a.solicitado_por, a.aprovado_por, a.status, Date.now())
+  ).run(
+    linha.id,
+    linha.acao,
+    linha.nivel,
+    linha.solicitado_por,
+    linha.aprovado_por,
+    linha.status,
+    linha.criado_em
+  )
+  paraNuvem('aprovacoes_assistente', 'upsert', null, linha)
 }
 export function aprovacoesRecentes(limite = 50): {
   id: string
@@ -1167,4 +1247,180 @@ export function aprovacoesRecentes(limite = 50): {
   return db
     .prepare('SELECT * FROM aprovacoes_assistente ORDER BY criado_em DESC LIMIT ?')
     .all(limite) as ReturnType<typeof aprovacoesRecentes>
+}
+
+// ---------- Grupos de câmeras (MELHORIAS, etapas 3 e 4) ----------
+// As câmeras moram na configuração (central); aqui fica só a relação com os
+// grupos e quais grupos cada convidado pode ver.
+db.exec(`CREATE TABLE IF NOT EXISTS grupos_camera (
+  id TEXT PRIMARY KEY,
+  nome TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  cor TEXT NOT NULL,
+  criado_em INTEGER NOT NULL
+)`)
+db.exec(`CREATE TABLE IF NOT EXISTS camera_grupo (
+  camera_id TEXT NOT NULL,
+  grupo_id TEXT NOT NULL,
+  PRIMARY KEY (camera_id, grupo_id)
+)`)
+db.exec(`CREATE TABLE IF NOT EXISTS acesso_convidado (
+  usuario_id TEXT NOT NULL,
+  grupo_id TEXT NOT NULL,
+  PRIMARY KEY (usuario_id, grupo_id)
+)`)
+
+export type GrupoBanco = { id: string; nome: string; cor: string; criado_em: number }
+
+export function gruposBanco(): GrupoBanco[] {
+  return db.prepare('SELECT * FROM grupos_camera ORDER BY criado_em').all() as GrupoBanco[]
+}
+export function camerasGruposBanco(): { camera_id: string; grupo_id: string }[] {
+  return db.prepare('SELECT camera_id, grupo_id FROM camera_grupo').all() as {
+    camera_id: string
+    grupo_id: string
+  }[]
+}
+export function grupoPorNome(nome: string): GrupoBanco | undefined {
+  return db.prepare('SELECT * FROM grupos_camera WHERE nome = ?').get(nome) as
+    GrupoBanco | undefined
+}
+export function salvarGrupoBanco(g: GrupoBanco, cameras: string[]): void {
+  db.transaction(() => {
+    db.prepare(
+      'INSERT INTO grupos_camera (id, nome, cor, criado_em) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET nome = excluded.nome, cor = excluded.cor'
+    ).run(g.id, g.nome, g.cor, g.criado_em)
+    db.prepare('DELETE FROM camera_grupo WHERE grupo_id = ?').run(g.id)
+    const inserir = db.prepare('INSERT INTO camera_grupo (camera_id, grupo_id) VALUES (?, ?)')
+    for (const c of cameras) inserir.run(c, g.id)
+    paraNuvem('grupos_camera', 'upsert', null, { ...g })
+    paraNuvem('camera_grupo', 'delete', igual('grupo_id', g.id), null)
+    if (cameras.length)
+      paraNuvem(
+        'camera_grupo',
+        'upsert',
+        null,
+        cameras.map((c) => ({ camera_id: c, grupo_id: g.id }))
+      )
+  })()
+}
+export function removerGrupoBanco(id: string): void {
+  db.transaction(() => {
+    db.prepare('DELETE FROM camera_grupo WHERE grupo_id = ?').run(id)
+    db.prepare('DELETE FROM acesso_convidado WHERE grupo_id = ?').run(id)
+    db.prepare('DELETE FROM grupos_camera WHERE id = ?').run(id)
+    paraNuvem('grupos_camera', 'delete', igual('id', id), null)
+  })()
+}
+/** Câmera removida da central sai de todos os grupos. */
+export function removerCameraDosGrupos(cameraId: string): void {
+  db.prepare('DELETE FROM camera_grupo WHERE camera_id = ?').run(cameraId)
+  paraNuvem('camera_grupo', 'delete', igual('camera_id', cameraId), null)
+}
+export function gruposDoConvidadoBanco(usuarioId: string): string[] {
+  return (
+    db.prepare('SELECT grupo_id FROM acesso_convidado WHERE usuario_id = ?').all(usuarioId) as {
+      grupo_id: string
+    }[]
+  ).map((r) => r.grupo_id)
+}
+export function definirGruposConvidadoBanco(usuarioId: string, grupos: string[]): void {
+  db.transaction(() => {
+    db.prepare('DELETE FROM acesso_convidado WHERE usuario_id = ?').run(usuarioId)
+    const inserir = db.prepare('INSERT INTO acesso_convidado (usuario_id, grupo_id) VALUES (?, ?)')
+    for (const g of grupos) inserir.run(usuarioId, g)
+    paraNuvem('acesso_convidado', 'delete', igual('usuario_id', usuarioId), null)
+    if (grupos.length)
+      paraNuvem(
+        'acesso_convidado',
+        'upsert',
+        null,
+        grupos.map((g) => ({ usuario_id: usuarioId, grupo_id: g }))
+      )
+  })()
+}
+
+// ---------- Nuvem: envio inicial e restauração ----------
+/**
+ * Coloca na fila TUDO o que já existe, na ordem que as chaves estrangeiras da
+ * nuvem exigem (usuários e grupos antes das relações). Usado na primeira vez
+ * que um projeto do Supabase é ligado.
+ */
+export function enfileirarTudoParaNuvem(): void {
+  db.transaction(() => {
+    for (const u of usuariosBanco()) paraNuvem('usuarios', 'upsert', null, { ...u })
+    for (const g of gruposBanco()) paraNuvem('grupos_camera', 'upsert', null, { ...g })
+    const rel = camerasGruposBanco()
+    if (rel.length) paraNuvem('camera_grupo', 'upsert', null, rel)
+    const convidados = db.prepare('SELECT usuario_id, grupo_id FROM acesso_convidado').all()
+    if (convidados.length) paraNuvem('acesso_convidado', 'upsert', null, convidados)
+    for (const a of aprovacoesRecentes(10_000))
+      paraNuvem('aprovacoes_assistente', 'upsert', null, a)
+    for (const r of db.prepare('SELECT dados FROM eventos_perimetro').all() as { dados: string }[])
+      paraNuvem('eventos', 'upsert', null, eventoParaNuvem(JSON.parse(r.dados)))
+  })()
+}
+
+export type DadosNuvem = {
+  usuarios: UsuarioBanco[]
+  grupos: GrupoBanco[]
+  cameraGrupo: { camera_id: string; grupo_id: string }[]
+  convidados: { usuario_id: string; grupo_id: string }[]
+  aprovacoes: {
+    id: string
+    acao: string
+    nivel: number
+    solicitado_por: string | null
+    aprovado_por: string | null
+    status: string
+    criado_em: number
+  }[]
+  eventos: {
+    id: string
+    momento: number
+    camera_id: string | null
+    camera: string | null
+    tipo: string
+    texto: string
+    entrega: string | null
+  }[]
+}
+
+/**
+ * PC novo ou reinstalado: grava aqui o que veio da nuvem, sem devolver para a
+ * fila (o que veio de lá não volta para lá).
+ */
+export function restaurarDaNuvemLocal(d: DadosNuvem): void {
+  espelhar = false
+  try {
+    db.transaction(() => {
+      for (const u of d.usuarios) inserirUsuario(u)
+      for (const g of d.grupos)
+        salvarGrupoBanco(
+          g,
+          d.cameraGrupo.filter((r) => r.grupo_id === g.id).map((r) => r.camera_id)
+        )
+      const porConvidado = new Map<string, string[]>()
+      for (const c of d.convidados)
+        porConvidado.set(c.usuario_id, [...(porConvidado.get(c.usuario_id) ?? []), c.grupo_id])
+      for (const [u, gs] of porConvidado) definirGruposConvidadoBanco(u, gs)
+      const aprov = db.prepare(
+        'INSERT OR IGNORE INTO aprovacoes_assistente (id, acao, nivel, solicitado_por, aprovado_por, status, criado_em) VALUES (?,?,?,?,?,?,?)'
+      )
+      for (const a of d.aprovacoes)
+        aprov.run(a.id, a.acao, a.nivel, a.solicitado_por, a.aprovado_por, a.status, a.criado_em)
+      type Evento = import('../shared/vigilancia').EventoVigilancia
+      for (const e of d.eventos)
+        salvarEventoPerimetro({
+          id: e.id,
+          momento: e.momento,
+          cameraId: e.camera_id ?? '',
+          camera: e.camera ?? '',
+          tipo: e.tipo as Evento['tipo'],
+          texto: e.texto,
+          entrega: (e.entrega ?? 'desativado') as Evento['entrega']
+        })
+    })()
+  } finally {
+    espelhar = true
+  }
 }

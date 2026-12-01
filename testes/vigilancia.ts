@@ -5,7 +5,14 @@ import { writeFileSync } from 'fs'
 import { join } from 'path'
 import { randomBytes, createECDH } from 'crypto'
 import { VigiaMotor } from '../src/main/vigiaMotor'
-import { criarAdminInicial, sessaoCelular, VALIDADE_CELULAR } from '../src/main/acesso'
+import {
+  confirmarPinDe,
+  criarAdminInicial,
+  criarSessaoCelular,
+  criarUsuario,
+  sessaoCelular,
+  VALIDADE_CELULAR
+} from '../src/main/acesso'
 import {
   horarioAtivo,
   pontoNaZona,
@@ -16,14 +23,15 @@ import {
 } from '../src/shared/vigilancia'
 import type { QuadroCamera } from '../src/shared/cameras'
 
-app.setPath('userData', process.env.IRIS_TESTE_DIR!)
-app.disableHardwareAcceleration()
 // Este teste cria uma conta Admin: sem o banco isolado do vigilancia.cjs, ela
 // iria parar no banco de verdade e trancaria o app com uma senha de teste.
-if (!process.env.IRIS_BANCO && !process.env.IZZE_BANCO) {
+// A trava vem antes do setPath: sem IRIS_TESTE_DIR ele estoura num diálogo.
+if ((!process.env.IRIS_BANCO && !process.env.IZZE_BANCO) || !process.env.IRIS_TESTE_DIR) {
   console.error('Rode com npm run teste:vigilancia (banco isolado).')
-  app.exit(1)
+  process.exit(1)
 }
+app.setPath('userData', process.env.IRIS_TESTE_DIR)
+app.disableHardwareAcceleration()
 
 void app.whenReady().then(async () => {
   let remoto: { parar: () => void } | null = null
@@ -301,10 +309,38 @@ void app.whenReady().then(async () => {
       ],
       notificacoes: { configurado: false, dispositivos: [] }
     }
-    const acesso = new AcessoRemoto(central, () => estado)
+    // Comandos do celular: o index.ts real liga isto na vigilância; aqui só
+    // registra o que chegou, para provar a permissão e o PIN no caminho.
+    const feitos: string[] = []
+    const pedidos = [{ id: 'p1', acao: 'rodar_powershell {}', nivel: 3, solicitante: 'ana' }]
+    const acesso = new AcessoRemoto(central, () => estado, {
+      reconhecimento: () => ({
+        sensor: true,
+        rostos: 1,
+        desconhecidos: 0,
+        conhecidos: ['Pablo'],
+        autorizados: ['Pablo'],
+        alarmes: [],
+        momento: Date.now(),
+        temImagem: true
+      }),
+      imagemVisao: () => Buffer.from(jpeg, 'base64'),
+      armar: async (g) => void feitos.push('armar:' + g.join(',')),
+      desarmar: () => void feitos.push('desarmar'),
+      privacidade: (id, ligar) => void feitos.push(`privacidade:${id}:${ligar}`),
+      aprovacoes: () => pedidos,
+      responder: (id, ok, quem, pin) => {
+        try {
+          confirmarPinDe(quem, pin)
+        } catch (e) {
+          return { ok: false, erro: (e as Error).message }
+        }
+        feitos.push(`resposta:${id}:${ok}`)
+        pedidos.length = 0
+        return { ok: true }
+      }
+    })
     remoto = acesso
-    const ip = enderecosPrivados()[0]
-    assert.ok(ip, 'Teste exige uma interface privada')
     // O QR é gerado por alguém: o celular entra com a conta de quem pareou.
     const dono = criarAdminInicial({
       nome: 'Admin Teste',
@@ -312,7 +348,20 @@ void app.whenReady().then(async () => {
       senha: 'senha1234',
       pin: '1234'
     })
-    const pareamento = await acesso.abrir(ip, dono.id)
+    // A Íris de verdade pode estar aberta com o celular numa das interfaces:
+    // usa a primeira que estiver livre, sem derrubar o app de ninguém.
+    let ip = ''
+    let pareamento: Awaited<ReturnType<typeof acesso.abrir>> | null = null
+    for (const candidato of enderecosPrivados()) {
+      try {
+        pareamento = await acesso.abrir(candidato, dono.id)
+        ip = candidato
+        break
+      } catch (e) {
+        if (!/EADDRINUSE/.test(String(e))) throw e
+      }
+    }
+    assert.ok(ip && pareamento, 'Teste exige uma interface privada livre')
     const origem = new URL(pareamento.url).origin
     const requisitar = (
       caminho: string,
@@ -372,6 +421,41 @@ void app.whenReady().then(async () => {
       404,
       'Painel do celular tem somente consulta'
     )
+    const seg = JSON.parse((await requisitar('/seguranca', 'GET', cookie)).body)
+    assert.deepEqual(seg.pode, { armar: true, privacidade: true, aprovar: true })
+    assert.equal(seg.aprovacoes[0].id, 'p1', 'Admin vê o pedido de aprovação no celular')
+    const comando = (d: object, ck = cookie, origin = origem): ReturnType<typeof requisitar> =>
+      requisitar('/acao', 'POST', ck, JSON.stringify(d), origin)
+    assert.equal(
+      (await comando({ tipo: 'desarmar' }, cookie, 'https://intruso.example')).status,
+      403
+    )
+    assert.equal((await comando({ tipo: 'desarmar' }, '')).status, 403, 'Sem sessão, sem comando')
+    assert.equal((await comando({ tipo: 'armar', grupos: ['g1'] })).status, 200)
+    assert.equal((await comando({ tipo: 'privacidade', id: 'g1', ligar: true })).status, 200)
+    assert.match(
+      (await comando({ tipo: 'aprovar', id: 'p1', ok: true, pin: '0000' })).body,
+      /PIN incorreto/,
+      'Aprovar pelo celular exige o PIN, mesmo com sessão de Admin'
+    )
+    assert.equal((await comando({ tipo: 'aprovar', id: 'p1', ok: true, pin: '1234' })).status, 200)
+    const visita = criarUsuario({
+      nome: 'Visita',
+      login: 'visita',
+      senha: 'visita123',
+      pin: '4321',
+      papel: 'convidado'
+    })
+    const cookieVisita = 'iris=' + criarSessaoCelular(visita.id, 'teste')
+    assert.match((await comando({ tipo: 'desarmar' }, cookieVisita)).body, /não pode/)
+    const segVisita = JSON.parse((await requisitar('/seguranca', 'GET', cookieVisita)).body)
+    assert.deepEqual(segVisita.pode, { armar: false, privacidade: false, aprovar: false })
+    assert.equal(segVisita.reconhecimento, null, 'Convidado não vê cadastro nem reconhecimento')
+    assert.equal((await requisitar('/visao', 'GET', cookieVisita)).status, 404)
+    assert.equal(seg.reconhecimento.conhecidos[0], 'Pablo')
+    assert.equal((await requisitar('/visao', 'GET', cookie)).status, 200)
+    assert.deepEqual(feitos, ['armar:g1', 'privacidade:g1:true', 'resposta:p1:true'])
+    pedidos.push({ id: 'p2', acao: 'rodar_powershell {}', nivel: 3, solicitante: 'ana' })
     assert.equal((await requisitar('/manifest.webmanifest')).status, 200)
     assert.match((await requisitar('/sw.js')).body, /notificationclick/)
     const isolated = session.fromPartition('teste-iris-celular')
@@ -401,6 +485,18 @@ void app.whenReady().then(async () => {
     assert.equal(
       await win.webContents.executeJavaScript("document.querySelector('main h2').textContent"),
       'Sala de teste'
+    )
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        "!document.getElementById('aprovacoes').hidden&&document.getElementById('armar').textContent"
+      ),
+      'Desativar Fora de casa',
+      'Celular do Admin mostra o pedido e o botão de desarmar'
+    )
+    assert.equal(
+      await win.webContents.executeJavaScript("document.getElementById('analise').textContent"),
+      'Reconhecido: Pablo',
+      'O painel de reconhecimento do PC aparece no celular'
     )
     assert.equal(
       await win.webContents.executeJavaScript('location.hash'),
@@ -468,7 +564,7 @@ void app.whenReady().then(async () => {
     central.pararTudo()
     assert.equal(central.quadro(c.id), null)
     console.log(
-      'PASS Íris móvel: HTTPS, sessão, origem, imagens autenticadas, PWA, layout de 390px, histórico e revogação'
+      'PASS Íris móvel: HTTPS, sessão, origem, imagens autenticadas, comandos por papel, aprovação com PIN, PWA, 390px, histórico e revogação'
     )
     app.exit(0)
   } catch (e) {

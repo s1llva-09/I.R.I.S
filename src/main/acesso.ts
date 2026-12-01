@@ -255,6 +255,32 @@ export function exigir(acao: Acao, agora = Date.now()): Usuario {
   return atual
 }
 
+/**
+ * A mesma regra do exigir, para quem NÃO está no painel: o dono da sessão do
+ * celular. O painel pode estar bloqueado ou com outra pessoa; vale a conta do
+ * aparelho.
+ */
+export function exigirDe(usuario: Usuario, acao: Acao): Usuario {
+  const u = usuarioPorId(usuario.id)
+  if (!u?.ativo) throw new SemPermissao('Este usuário foi removido.')
+  if (!pode(u.papel as Papel, acao))
+    throw new SemPermissao(`Sem permissão: ${NOME_DO_PAPEL[u.papel as Papel]} não pode fazer isso.`)
+  return publico(u)
+}
+
+/**
+ * Confirma o PIN da própria conta (aprovação pelo celular). Sem o atalho do
+ * confirmarAdmin: um celular pareado não basta, quem aprova digita o PIN. Erros
+ * contam no mesmo limite de tentativas do painel.
+ */
+export function confirmarPinDe(usuario: Usuario, pin: string, agora = Date.now()): Usuario {
+  emEspera(agora)
+  const u = usuarioPorId(usuario.id)
+  if (!u || !u.ativo || !confere(String(pin ?? ''), u.pin_hash)) falhou(agora, 'PIN')
+  falhas = 0
+  return publico(u)
+}
+
 /** Envolve um handler: a permissão é checada ANTES, e o handler nem roda sem ela. */
 export function protegido<A extends unknown[], R>(
   acao: Acao,
@@ -268,6 +294,15 @@ export function protegido<A extends unknown[], R>(
 
 export function usuarioAtual(): Usuario | null {
   return bloqueado ? null : atual
+}
+
+/**
+ * Quem está diante da tela, mesmo bloqueada: decide o que ela MOSTRA (um
+ * convidado que bloqueou continua vendo só os grupos dele). Para AGIR, vale
+ * `exigir`, que recusa com o painel bloqueado.
+ */
+export function quemEstaNoPainel(): Usuario | null {
+  return atual
 }
 
 // ---------------------------------------------------------------- aprovação de nível 3

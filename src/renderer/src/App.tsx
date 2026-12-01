@@ -407,6 +407,10 @@ export default function App(): JSX.Element {
       ])
     })
 
+    const pararEncerrada = window.api.aoEncerrarAprovacao((id) =>
+      setAprovacoes((f) => f.filter((a) => a.id !== id))
+    )
+
     // Cancela os cinco no desmonte. Em dev o React monta duas vezes
     // (StrictMode) — sem isso o texto duplica.
     return () => {
@@ -415,6 +419,7 @@ export default function App(): JSX.Element {
       pararVisual()
       pararInjecao()
       pararAprovacao()
+      pararEncerrada()
     }
   }, [])
 

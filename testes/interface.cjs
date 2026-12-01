@@ -555,6 +555,28 @@ if (!process.versions.electron) {
       (s) => s.selected.includes('Assistente'),
       false
     )
+    // ---- Grupos de câmeras: criar pela tela, ver o cartão e ligar a privacidade
+    win.setContentSize(1380, 900)
+    await waitFor('window.innerWidth === 1380', 'wide viewport for groups')
+    await evaluate(`document.querySelector('.nav-item').click()`)
+    await waitFor(`!!document.getElementById('seguranca-grupos')`, 'groups panel')
+    await evaluate(`[...document.querySelectorAll('#seguranca-grupos button')].find(b => b.textContent === 'Novo grupo').click()`)
+    await waitFor(`!!document.querySelector('.grupos-form')`, 'group form')
+    await evaluate(`(() => {
+      const i = document.querySelector('.grupos-form input:not([type=checkbox])');
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(i, 'Externas'); i.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('.grupos-cameras input[type=checkbox]').click();
+    })()`)
+    await evaluate(`[...document.querySelectorAll('.grupos-form button')].find(b => b.textContent === 'Salvar grupo').click()`)
+    await waitFor(`!!document.querySelector('.grupos-lista li')`, 'group card')
+    assert.match(await evaluate(`document.querySelector('.grupos-lista li').textContent`), /Externas.*1 câmera/)
+    await evaluate(`[...document.querySelectorAll('.grupos-lista button')].find(b => b.textContent === 'Ligar privacidade').click()`)
+    await waitFor(`document.querySelector('.grupos-lista li')?.classList.contains('is-privado')`, 'group privacy on')
+    await waitFor(`document.querySelector('.vigia-grupos')?.textContent.includes('Externas')`, 'group offered when arming')
+    await evaluate(`document.getElementById('seguranca-grupos').scrollIntoView()`)
+    await check('grupos-cameras', 1380, 900, (s) => s.text.includes('Grupos de câmeras'))
+
     // ---- Acesso: painel bloqueado mostra as câmeras, mas nada responde
     win.setContentSize(1380, 900)
     await waitFor('window.innerWidth === 1380', 'wide viewport for access')
