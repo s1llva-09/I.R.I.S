@@ -15,7 +15,6 @@ interface ImportMetaEnv {
   readonly MAIN_VITE_NUVEM_URL?: string
   readonly MAIN_VITE_NUVEM_CHAVE?: string
   /** Conta de serviço do Firebase, o JSON inteiro numa linha (alertas do app Android). */
-  readonly MAIN_VITE_FCM_CONTA?: string
   readonly MAIN_VITE_TETO_DIARIO?: string
   /**
    * Chamadas do dia que ficam reservadas pro uso interativo — os gatilhos

@@ -66,7 +66,8 @@ function Legenda({ v }: { v: Visual }): JSX.Element {
 }
 
 /** Cada entrada recebe o Visual inteiro e devolve o desenho. */
-const DESENHOS: Record<Visual['tipo'], (v: Visual) => JSX.Element> = {
+// 'camera' e 'eventos' não estão aqui: são vivos e moram em Janelas.tsx.
+const DESENHOS: Partial<Record<Visual['tipo'], (v: Visual) => JSX.Element>> = {
   barra: (v) => (
     <ResponsiveContainer width="100%" height={300}>
       <BarChart data={v.dados} margin={{ top: 14, right: 16, bottom: 8, left: 0 }}>
@@ -91,12 +92,13 @@ const DESENHOS: Record<Visual['tipo'], (v: Visual) => JSX.Element> = {
         {/* Wireframe translúcido, não laje sólida: contorno de 1px com miolo
             a 18%. Sólido em branco vira o objeto mais pesado da tela e rouba
             o olho do texto — e é a barra que tem que ser lida, não gritada.
-            Canto reto porque o mundo inteiro é ortogonal. */}
+            Canto reto porque o mundo inteiro é ortogonal. Ciano desde a camada
+            HUD: o mesmo acento do gráfico de atividade da abertura. */}
         <Bar
           dataKey={v.eixoY ?? ''}
-          fill={TINTA}
-          fillOpacity={0.18}
-          stroke={TINTA}
+          fill={SINAL}
+          fillOpacity={0.22}
+          stroke={SINAL}
           strokeWidth={1}
           maxBarSize={44}
         />
@@ -215,6 +217,18 @@ const DESENHOS: Record<Visual['tipo'], (v: Visual) => JSX.Element> = {
       </div>
     )
   }
+}
+
+/** Só o desenho, sem moldura: o corpo de um gráfico dentro de uma janela. */
+export function DesenhoVisual({ visual }: { visual: Visual }): JSX.Element {
+  const desenhar = DESENHOS[visual.tipo]
+  return desenhar ? (
+    desenhar(visual)
+  ) : (
+    <pre className="max-h-72 overflow-auto px-4 py-3 font-mono text-[11px] text-tinta-3 select-text">
+      {JSON.stringify(visual.dados, null, 2)}
+    </pre>
+  )
 }
 
 export default function Painel({ visual }: { visual: Visual }): JSX.Element {

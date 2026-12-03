@@ -47,9 +47,11 @@ export class Vigilancia {
     )
   }
   ajustes(): AjustesVigilancia {
-    return (
-      (lerConfig('vigilancia') as AjustesVigilancia | null) ?? structuredClone(PADRAO_VIGILANCIA)
-    )
+    // Campos novos (ex.: `alvos`) chegam com o padrão numa configuração salva antes deles.
+    return {
+      ...structuredClone(PADRAO_VIGILANCIA),
+      ...((lerConfig('vigilancia') as Partial<AjustesVigilancia> | null) ?? {})
+    }
   }
   ativo(): boolean {
     return this.modo === 'armado' || this.modo === 'preparando'
@@ -92,7 +94,7 @@ export class Vigilancia {
       modo: this.modo,
       grupos: [...this.escopo],
       erro: this.erro,
-      modelo: 'YOLOS tiny · pessoas · processamento local',
+      modelo: 'D-FINE small · pessoas, animais e veículos · processamento local',
       ajustes: this.ajustes(),
       cameras: this.motor.estado(),
       eventos: listarEventosPerimetro(this.ajustes().retencaoDias).slice(0, 100),

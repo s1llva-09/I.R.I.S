@@ -1,10 +1,10 @@
 {
   "name": "iris",
   "version": "1.0.0",
-  "description": "An Electron application with React and TypeScript",
+  "description": "I.R.I.S — assistente de desktop e central de segurança da casa.",
   "main": "./out/main/index.js",
-  "author": "example.com",
-  "homepage": "https://electron-vite.org",
+  "author": "Pablo Junior",
+  "homepage": "https://github.com/s1llva-09/iris",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",
@@ -32,7 +32,6 @@
     "teste:acesso": "electron-vite build && electron out/main/teste-acesso.js",
     "teste:grupos": "electron-vite build && electron out/main/teste-grupos.js",
     "teste:nuvem": "electron-vite build && electron out/main/teste-nuvem.js",
-    "teste:fcm": "electron-vite build && electron out/main/teste-fcm.js",
     "teste:interface": "npm run build && node testes/interface.cjs",
     "teste:vigilancia": "electron-vite build && node testes/vigilancia.cjs",
     "teste:detector": "electron-vite build && node testes/detector.cjs"

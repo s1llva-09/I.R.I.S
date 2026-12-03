@@ -5,3 +5,7 @@ out
 .eslintcache
 *.log*
 .env
+
+# Restos de builds locais: instaladores de teste e o antigo app Android (só artefatos)
+dist-*
+celular/

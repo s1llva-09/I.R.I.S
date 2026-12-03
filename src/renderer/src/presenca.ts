@@ -128,10 +128,56 @@ function invalidarLeitura(): void {
  */
 let fonteTeste: HTMLImageElement | null = null
 
+/**
+ * IMAGEM CONGELADA — quadros chegando não provam que há câmera.
+ *
+ * O Camo sem o celular conectado manda, pela webcam virtual, sempre o mesmo
+ * quadro cinza com um ícone: quadros "ao vivo", sensor "conectado", histórico
+ * cheio de "sem rostos". Câmera de verdade tem ruído de sensor, então dois
+ * quadros nunca saem idênticos pixel a pixel numa amostra de 64×48. Idênticos
+ * por CONGELADO_MS = fonte parada, e fonte parada não é sinal.
+ * A foto de teste fica de fora: ela é estática de propósito.
+ */
+const CONGELADO_MS = 5000
+let amostraAnterior: Uint8ClampedArray | null = null
+let congeladoDesde: number | null = null
+let congelado = false
+let telaAmostra: CanvasRenderingContext2D | null = null
+
+function medirCongelamento(fonte: HTMLImageElement | HTMLVideoElement | null): void {
+  if (!fonte) {
+    amostraAnterior = null
+    congeladoDesde = null
+    congelado = false
+    return
+  }
+  let atual: Uint8ClampedArray
+  try {
+    telaAmostra ??= Object.assign(document.createElement('canvas'), {
+      width: 64,
+      height: 48
+    }).getContext('2d', { willReadFrequently: true })
+    if (!telaAmostra) return
+    telaAmostra.drawImage(fonte, 0, 0, 64, 48)
+    atual = telaAmostra.getImageData(0, 0, 64, 48).data
+  } catch {
+    // Sem canvas ou pixels bloqueados (outra origem): não dá para medir, então
+    // a imagem conta como viva — o mesmo comportamento de antes desta checagem.
+    congelado = false
+    return
+  }
+  const igual = amostraAnterior !== null && atual.every((v, i) => v === amostraAnterior![i])
+  amostraAnterior = atual
+  if (!igual) congeladoDesde = null
+  else congeladoDesde ??= Date.now()
+  congelado = congeladoDesde !== null && Date.now() - congeladoDesde >= CONGELADO_MS
+}
+
 /** O que está sendo lido agora: a foto de teste, se houver, senão a câmera. */
 function alvo(): HTMLImageElement | HTMLVideoElement | null {
   if (!ativo) return null
   if (fonteTeste) return fonteTeste
+  if (congelado) return null
   if (redeSelecionada) {
     return quadro && ultimoQuadroRede !== null && Date.now() - ultimoQuadroRede < VALIDADE_QUADRO
       ? quadro
@@ -329,6 +375,7 @@ async function ligarCamera(ciclo: number, deviceId?: string): Promise<void> {
 }
 
 function desligar(): void {
+  medirCongelamento(null)
   cancelarFotoPendente()
   geracao++
   ativo = false
@@ -734,9 +781,17 @@ export async function iniciarPresenca(
   let ultimaTentativa = Date.now()
   const tique = (): void => {
     if (ciclo !== geracao) return
+    // Mede na fonte crua (não em alvo(), que já some quando congela): é assim
+    // que a câmera volta a valer no instante em que a imagem se mexe de novo.
+    medirCongelamento(
+      fonteTeste ? null : redeSelecionada ? quadro : video && video.readyState >= 2 ? video : null
+    )
     // Verifica o sinal mesmo durante uma inferência lenta, limpando nomes antigos.
     if (!alvo()) {
-      if (redeSelecionada && ultimoQuadroRede !== null) {
+      if (congelado) {
+        ultimoErro =
+          'A imagem da câmera está parada: lente tampada ou app da câmera desconectado (no Camo, abra o app no celular).'
+      } else if (redeSelecionada && ultimoQuadroRede !== null) {
         ultimoErro = 'Sem quadros recentes da câmera de rede.'
       } else if (video && ultimoQuadroCamera !== null) {
         ultimoErro = 'Sem quadros recentes da câmera local.'
@@ -744,6 +799,8 @@ export async function iniciarPresenca(
       invalidarLeitura()
       if (
         podeReconectar &&
+        // Congelada a fonte está viva, só parada: reconectar não traz imagem.
+        !congelado &&
         !fonteTeste &&
         !redeSelecionada &&
         !reconectando &&

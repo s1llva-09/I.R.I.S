@@ -16,6 +16,8 @@ type CameraPainel = Awaited<ReturnType<typeof window.api.central.listar>>[number
 /** O mesmo critério do painel do celular: mais velho que isto não é transmissão. */
 const SINAL_VALIDO = 6000
 const DIA = 86_400_000
+/** Eventos que são detecção no ambiente (não estado de câmera ou sistema). */
+const ALERTA = new Set(['pessoa', 'animal', 'veiculo', 'suspeito'])
 
 type Tom = 'ok' | 'atencao' | 'perigo' | 'neutro'
 
@@ -69,7 +71,7 @@ export default function ResumoSeguranca(): JSX.Element {
   const transmitindo = cameras?.filter(
     (c) => c.ligada && !c.foto && c.ultimoQuadro !== null && agora - c.ultimoQuadro < SINAL_VALIDO
   ).length
-  const alertas = vigilancia?.eventos.filter((e) => e.tipo === 'pessoa' && agora - e.momento < DIA)
+  const alertas = vigilancia?.eventos.filter((e) => ALERTA.has(e.tipo) && agora - e.momento < DIA)
   const ultimo = vigilancia?.eventos[0]
 
   const blocos: { rotulo: string; valor: string; detalhe: string; tom: Tom }[] = [

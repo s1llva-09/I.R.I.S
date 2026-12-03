@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case da ESP32-CAM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: bancada de maker, direto e preciso — medidas que dá para conferir com paquímetro.
+IDEA: a ficha técnica de um gabinete impresso, com o modelo girando sobre a mesa de impressão.
+PICTURE: o próprio modelo 3D (STL real), grande, com vista montada/explodida e troca de versão.
+COLOUR and TYPE: marinho da Íris #061019, ciano #35e0f2 só no que importa; Chakra Petch nos títulos, IBM Plex Sans no texto.
+LAYOUT: visualizador ocupando a primeira tela à esquerda, ficha de medidas à direita; abaixo, peças, ligação e impressão.
+*/
+:root{color-scheme:dark;--bg:#061019;--chapa:#0c1a26;--fio:#1a3042;--tinta:#eaf2f7;--t2:#b6c7d4;--t3:#8ea4b5;--ciano:#35e0f2;--atencao:#f2c46d}
+:root[data-theme=light]{color-scheme:light;--bg:#eef3f6;--chapa:#ffffff;--fio:#d3dee6;--tinta:#0b1a26;--t2:#33495a;--t3:#5b7183;--ciano:#0a8fa3;--atencao:#9a6a00}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--tinta);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Chakra Petch",sans-serif;font-weight:600;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:24px;margin-bottom:14px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.topo{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px;align-items:stretch}
+.visor{position:relative;min-height:440px;border:1px solid var(--fio);border-radius:18px;background:radial-gradient(70% 60% at 50% 40%,color-mix(in srgb,var(--ciano) 10%,transparent),transparent),var(--chapa);overflow:hidden}
+.visor canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.visor .carregando{position:absolute;inset:0;display:grid;place-items:center;color:var(--t3);font-size:14px}
+.visor .carregando[hidden]{display:none}
+.controles{position:absolute;left:14px;right:14px;bottom:14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;pointer-events:none}
+.seg{display:inline-flex;padding:3px;border:1px solid var(--fio);border-radius:12px;background:color-mix(in srgb,var(--bg) 85%,transparent);pointer-events:auto}
+.seg button{min-height:38px;padding:0 14px;border:0;border-radius:9px;background:none;color:var(--t2);font:500 14px "IBM Plex Sans",sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ciano);color:#04121a;font-weight:600}
+.seg button:focus-visible{outline:2px solid var(--ciano);outline-offset:2px}
+.dica{position:absolute;top:14px;left:16px;font-size:13px;color:var(--t3)}
+.ficha{display:flex;flex-direction:column;gap:18px}
+.ficha p{margin:0;color:var(--t2)}
+.medida{font-family:"Chakra Petch",sans-serif;font-size:clamp(30px,3.6vw,40px);color:var(--tinta);white-space:nowrap}
+.medida small{font-size:16px;color:var(--t3)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;font-size:15px}
+dt{color:var(--t3)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.aviso{border-left:3px solid var(--atencao);padding:10px 14px;background:color-mix(in srgb,var(--atencao) 8%,transparent);font-size:15px;color:var(--t2)}
+.grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.cartao{border:1px solid var(--fio);border-radius:16px;background:var(--chapa);padding:22px}
+.cartao ul,.cartao ol{margin:0;padding-left:20px;color:var(--t2);font-size:15px}
+.cartao li+li{margin-top:6px}
+.cartao strong{color:var(--tinta);font-weight:600}
+code{font-family:ui-monospace,Consolas,monospace;font-size:14px;color:var(--ciano);overflow-wrap:anywhere}
+.fio{display:block;width:100%;height:auto;margin-top:6px}
+.fio text{font:500 12px "IBM Plex Sans",sans-serif;fill:var(--t2)}
+footer{color:var(--t3);font-size:14px}
+@media(max-width:900px){.topo{grid-template-columns:minmax(0,1fr)}.grade{grid-template-columns:minmax(0,1fr)}.visor{min-height:360px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band topo">
+  <div class="visor" id="visor">
+    <span class="dica">Arraste para girar · role para aproximar</span>
+    <div class="carregando" id="carregando">Carregando o modelo…</div>
+    <div class="controles">
+      <div class="seg" role="group" aria-label="Versão da case">
+        <button id="v-fixa" aria-pressed="true">Fixa · tomada</button>
+        <button id="v-lipo" aria-pressed="false">Bateria LiPo</button>
+      </div>
+      <div class="seg" role="group" aria-label="Vista">
+        <button id="m-montada" aria-pressed="false">Montada</button>
+        <button id="m-explodida" aria-pressed="true">Explodida</button>
+      </div>
+    </div>
+  </div>
+  <div class="ficha">
+    <h1 id="titulo">Case fixa para a câmera da porta</h1>
+    <div class="medida" id="medida">47,6 × 34,6 × 18,2 <small>mm</small></div>
+    <p id="resumo">Menor que uma caixa de fósforo. Alimentada pela tomada com o fio escondido: funciona 24 horas, sem recarga.</p>
+    <dl id="dados"></dl>
+    <p class="aviso"><strong>Meça sua placa antes de imprimir.</strong> A posição da lente muda conforme você dobra o flat da câmera. Ajuste <code>LENTE_DA_BORDA</code> em <code>case.cjs</code> e gere de novo com <code>node case.cjs</code>.</p>
+  </div>
+</section>
+
+<section class="band grade">
+  <article class="cartao">
+    <h2>Peças</h2>
+    <ul id="pecas"></ul>
+  </article>
+  <article class="cartao">
+    <h2 id="titulo-ligacao">Ligação</h2>
+    <div id="ligacao"></div>
+  </article>
+  <article class="cartao">
+    <h2>Impressão</h2>
+    <ul>
+      <li><strong>PETG</strong> de preferência: a ESP32-CAM aquece e o PLA amolece perto de 55 °C dentro de uma caixa fechada ao sol.</li>
+      <li>Camada 0,2 mm, 3 perímetros, preenchimento 20%.</li>
+      <li><strong>Sem suporte:</strong> a base vai de pé e a tampa já sai virada (face lisa na mesa).</li>
+      <li>Tampa de pressão com folga de 0,25 mm. Se travar, use <code>FOLGA_TAMPA = 0.3</code>.</li>
+      <li>Furo só para a lente: o LED de flash fica coberto e não denuncia a câmera.</li>
+    </ul>
+  </article>
+</section>
+
+<footer class="band">Arquivos no projeto: <code>hardware/case-esp32cam/</code> — <code>fixa-base.stl</code>, <code>fixa-tampa.stl</code>, <code>lipo-base.stl</code>, <code>lipo-tampa.stl</code> e o gerador <code>case.cjs</code>.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
+<script>
+{
+  const VERSOES = {
+    fixa: {
+      titulo: 'Case fixa para a câmera da porta',
+      medida: '47,6 × 34,6 × 18,2',
+      resumo: 'Menor que uma caixa de fósforo. Alimentada pela tomada com o fio escondido: funciona 24 horas, sem recarga.',
+      alturaBase: 16.6,
+      dados: [['Espaço interno', '44 × 31 × 15 mm'], ['Parede', '1,8 mm'], ['Furo da lente', 'Ø 8 mm'], ['Saída do cabo', 'Ø 5 mm, no fundo'], ['Ventilação', '4 fendas por lado']],
+      pecas: ['ESP32-CAM (AI-Thinker) com câmera OV2640', 'Fonte USB 5 V / 2 A (celular serve)', 'Cabo USB com 2 fios (5 V e GND) até a placa', 'Fita dupla-face para fixar'],
+      ligacao: '<ol><li>Fio vermelho do USB no pino <strong>5V</strong> da placa.</li><li>Fio preto no <strong>GND</strong>.</li><li>Fonte de pelo menos <strong>2 A</strong>: com menos, a placa reinicia quando liga o Wi-Fi.</li></ol>'
+    },
+    lipo: {
+      titulo: 'Case com bateria LiPo recarregável',
+      medida: '58,0 × 59,6 × 29,9',
+      resumo: 'Sem fio. A LiPo de 2000 mAh deita no fundo e a placa vai por cima: cerca de 5 horas transmitindo, recarga pelo USB-C do TP4056.',
+      alturaBase: 28.3,
+      dados: [['Espaço interno', '54 × 55,6 × 26,5 mm'], ['Parede', '2 mm'], ['Bateria', 'LiPo 3,7 V 2000 mAh (103450)'], ['Aberturas', 'USB-C do carregador e chave'], ['Autonomia', '~5 h transmitindo']],
+      pecas: ['ESP32-CAM (AI-Thinker) com OV2640', 'LiPo 3,7 V 2000 mAh de bolsa (10 × 34 × 50 mm)', 'Módulo TP4056 USB-C com proteção (DW01)', 'Conversor boost para 5 V (mini, até ~23 × 16 mm)', 'Chave deslizante SS12D00', 'Capacitor 470–1000 µF / 10 V', 'Fita dupla-face de espuma (placa sobre a bateria)'],
+      ligacao: '<svg class="fio" viewBox="0 0 320 132" role="img" aria-label="LiPo ligada ao TP4056, que passa pela chave e pelo boost de 5 V até a ESP32-CAM"><g fill="none" stroke="currentColor" stroke-width="1.5" style="color:var(--fio)"><rect x="4" y="18" width="60" height="34" rx="6"/><rect x="88" y="18" width="60" height="34" rx="6"/><rect x="172" y="18" width="60" height="34" rx="6"/><rect x="256" y="18" width="60" height="34" rx="6"/></g><g stroke="var(--ciano)" stroke-width="2"><line x1="64" y1="35" x2="88" y2="35"/><line x1="148" y1="35" x2="172" y2="35"/><line x1="232" y1="35" x2="256" y2="35"/></g><text x="34" y="39" text-anchor="middle">LiPo</text><text x="118" y="39" text-anchor="middle">TP4056</text><text x="202" y="39" text-anchor="middle">Boost 5V</text><text x="286" y="39" text-anchor="middle">ESP32</text><text x="160" y="80" text-anchor="middle">B+/B− → OUT → chave → boost → 5V/GND</text><text x="160" y="104" text-anchor="middle">Ajuste o boost para 5,0 V antes de ligar</text></svg><ol><li>Fio vermelho da LiPo no <strong>B+</strong> do TP4056, preto no <strong>B−</strong>.</li><li><strong>OUT+</strong> passa pela chave e vai à entrada do boost; OUT− no GND do boost.</li><li>Regule o boost para <strong>5,0 V</strong> com multímetro <em>antes</em> de ligar a placa.</li><li>Capacitor no 5V/GND da placa: evita o reinício (brownout) no pico do Wi-Fi.</li><li>Nunca fure, dobre ou aperte a LiPo; se ela estufar, troque.</li></ol>'
+    }
+  }
+  const visor = document.getElementById('visor')
+  const carregando = document.getElementById('carregando')
+  let versao = 'fixa', explodida = true
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
+  function ficha() {
+    const v = VERSOES[versao]
+    document.getElementById('titulo').textContent = v.titulo
+    document.getElementById('medida').innerHTML = esc(v.medida) + ' <small>mm</small>'
+    document.getElementById('resumo').textContent = v.resumo
+    document.getElementById('dados').innerHTML = v.dados.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')
+    document.getElementById('pecas').innerHTML = v.pecas.map((p) => `<li>${esc(p)}</li>`).join('')
+    document.getElementById('ligacao').innerHTML = v.ligacao
+    for (const k of ['fixa', 'lipo']) document.getElementById('v-' + k).setAttribute('aria-pressed', k === versao)
+    document.getElementById('m-montada').setAttribute('aria-pressed', !explodida)
+    document.getElementById('m-explodida').setAttribute('aria-pressed', explodida)
+  }
+  ficha()
+
+  if (!window.THREE || !THREE.STLLoader || !THREE.OrbitControls) {
+    carregando.textContent = 'Não foi possível carregar o visualizador 3D. As medidas e as peças estão abaixo.'
+  } else {
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    visor.prepend(renderer.domElement)
+    const cena = new THREE.Scene()
+    const camera = new THREE.PerspectiveCamera(35, 1, 1, 2000)
+    camera.up.set(0, 0, 1)
+    camera.position.set(120, -150, 110)
+    const controles = new THREE.OrbitControls(camera, renderer.domElement)
+    controles.enableDamping = true
+    controles.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches
+    controles.autoRotateSpeed = 1.2
+    cena.add(new THREE.HemisphereLight(0xdff6ff, 0x0b1a26, 0.9))
+    const sol = new THREE.DirectionalLight(0xffffff, 0.9)
+    sol.position.set(80, -60, 140)
+    cena.add(sol)
+    const grade = new THREE.GridHelper(220, 22, 0x1f4d63, 0x12293a)
+    grade.rotation.x = Math.PI / 2
+    cena.add(grade)
+    const matBase = new THREE.MeshStandardMaterial({ color: 0x1c3446, roughness: 0.55, metalness: 0.1 })
+    const matTampa = new THREE.MeshStandardMaterial({ color: 0x2a4c62, roughness: 0.5, metalness: 0.1, transparent: true, opacity: 0.92 })
+    const loader = new THREE.STLLoader()
+    const cache = {}
+    const carregar = (arq) => cache[arq] || (cache[arq] = new Promise((ok, erro) => loader.load(arq, ok, undefined, erro)))
+    let grupo = null
+
+    async function montar() {
+      carregando.hidden = false
+      carregando.textContent = 'Carregando o modelo…'
+      try {
+        const [gb, gt] = await Promise.all([carregar(versao + '-base.stl'), carregar(versao + '-tampa.stl')])
+        if (grupo) cena.remove(grupo)
+        grupo = new THREE.Group()
+        const base = new THREE.Mesh(gb, matBase)
+        const tampa = new THREE.Mesh(gt, matTampa)
+        // A tampa foi gerada virada para impressão: desvira e encaixa no topo da base.
+        tampa.rotation.x = Math.PI
+        tampa.position.z = VERSOES[versao].alturaBase + (explodida ? 26 : 0)
+        const borda = (g, cor) => new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), new THREE.LineBasicMaterial({ color: cor }))
+        base.add(borda(gb, 0x35e0f2))
+        tampa.add(borda(gt, 0x6ae8f6))
+        grupo.add(base, tampa)
+        cena.add(grupo)
+        carregando.hidden = true
+      } catch {
+        carregando.textContent = 'Não foi possível abrir os arquivos STL.'
+      }
+    }
+
+    function redimensionar() {
+      const w = visor.clientWidth, h = visor.clientHeight
+      renderer.setSize(w, h, false)
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+    }
+    const observador = new ResizeObserver(redimensionar)
+    observador.observe(visor)
+    redimensionar()
+    renderer.setAnimationLoop(() => {
+      controles.update()
+      renderer.render(cena, camera)
+    })
+    const trocar = (fn) => () => { fn(); ficha(); montar() }
+    document.getElementById('v-fixa').onclick = trocar(() => (versao = 'fixa'))
+    document.getElementById('v-lipo').onclick = trocar(() => (versao = 'lipo'))
+    document.getElementById('m-montada').onclick = trocar(() => (explodida = false))
+    document.getElementById('m-explodida').onclick = trocar(() => (explodida = true))
+    renderer.domElement.addEventListener('pointerdown', () => (controles.autoRotate = false))
+    montar()
+  }
+}
+</script>
+</body>
+</html>

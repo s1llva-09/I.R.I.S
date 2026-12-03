@@ -145,6 +145,7 @@ if (!process.versions.electron) {
         (s) => s.selected.includes('Segurança') && /câmera/i.test(s.text)
       )
       await click('.sidebar button[title="Assistente"]')
+      await delay(1800) // a ignição do orbe e a entrada dos dados levam ~1,5 s
       await check(
         'assistente',
         width,
@@ -314,7 +315,9 @@ if (!process.versions.electron) {
       `document.querySelector('.security-camera-panel').textContent.includes('foto-arrastada.jpg')`,
       'drag drop updates preview'
     )
-    await click('.security-phone-guide .security-text-button')
+    await evaluate(
+      `[...document.querySelectorAll('.security-control-row button')].find(b=>b.textContent.includes('Enviar foto pelo celular')).click()`
+    )
     await waitFor(`Boolean(document.querySelector('.security-qr'))`, 'phone photo session')
     await delay(500)
     await evaluate(`window.__uiTest.emit('frame', ${JSON.stringify(imagemLocal.jpeg)}, true)`)
@@ -344,7 +347,7 @@ if (!process.versions.electron) {
       `document.querySelector('.security-extras').textContent.includes('Presença simulada')`,
       'visual history'
     )
-    await check('diagnostico', 1380, 900, (s) => s.text.includes('Luminosidade média'))
+    await check('diagnostico', 1380, 900, (s) => /Luminosidade/i.test(s.text))
     await click('.security-extras input[type="checkbox"]')
     await waitFor(
       `window.__uiTest.config().miniaturasSeguranca === true`,
@@ -417,13 +420,14 @@ if (!process.versions.electron) {
       `[...document.querySelectorAll('.camera-card footer button:first-child')].every(b=>b.textContent === 'Pausar')`,
       'two cameras connected'
     )
-    await evaluate(`(() => {
+    const quadrosSimulados = `(() => {
       const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 400;
       const ctx = canvas.getContext('2d');
       ['1','2'].forEach((id, i) => { ctx.fillStyle = i ? '#234b3e' : '#19364b'; ctx.fillRect(0,0,640,400); ctx.fillStyle='#bdf0ff'; ctx.font='32px sans-serif'; ctx.fillText(i ? 'Quarto • imagem simulada' : 'Sala • imagem simulada',40,200);
         window.__uiTest.emit('centralFrame', { id, jpeg:canvas.toDataURL('image/jpeg').split(',')[1], foto:true, momento:Date.now() });
       });
-    })()`)
+    })()`
+    await evaluate(quadrosSimulados)
     await waitFor(`document.querySelectorAll('.camera-online').length === 2`, 'two decoded feeds')
     await evaluate(`document.querySelector('.camera-control').scrollIntoView()`)
     await check(
@@ -475,6 +479,47 @@ if (!process.versions.electron) {
     )
     await waitFor(`document.querySelectorAll('.camera-card').length === 1`, 'camera removed')
     await click('.sidebar button[title="Assistente"]')
+    // Janelas da Íris no Assistente: câmera ao vivo, eventos e gráfico
+    win.setContentSize(1380, 900)
+    await waitFor('window.innerWidth === 1380', 'largo para as janelas')
+    await evaluate(`(() => {
+      const canvas=document.createElement('canvas'); canvas.width=640; canvas.height=480;
+      const ctx=canvas.getContext('2d'); ctx.fillStyle='#19364b'; ctx.fillRect(0,0,640,480);
+      ctx.fillStyle='#bdf0ff'; ctx.font='34px sans-serif'; ctx.fillText('Sala • ao vivo (simulado)',70,250);
+      window.__uiTest.emit('centralFrame', { id:'1', jpeg: canvas.toDataURL('image/jpeg').split(',')[1], foto:false, momento:Date.now() });
+      window.__uiTest.emit('visual', { tipo:'camera', titulo:'Câmera Sala', dados:[{ id:'1', ambiente:'Sala' }] });
+      window.__uiTest.emit('visual', { tipo:'eventos', titulo:'Eventos recentes', dados:[
+        { momento: Date.now()-60000, camera:'Câmera Sala', tipo:'pessoa', texto:'Pessoa detectada na área Entrada. Verifique a imagem.', imagem:'' },
+        { momento: Date.now()-3600000, camera:'Câmera Quarto', tipo:'suspeito', texto:'Pessoa permanece há 62 s na área Janela. Movimentação para revisar.', imagem:'' }
+      ] });
+      window.__uiTest.emit('visual', { tipo:'barra', titulo:'Detecções por dia', eixoX:'dia', eixoY:'total', dados:[
+        { dia:'seg', total:2 }, { dia:'ter', total:5 }, { dia:'qua', total:1 }, { dia:'qui', total:4 }
+      ] });
+    })()`)
+    await waitFor(`document.querySelectorAll('.janela').length === 3`, 'três janelas da Íris')
+    await waitFor(
+      `document.querySelector('.janela-selo')?.textContent === 'Ao vivo'`,
+      'câmera ao vivo na janela'
+    )
+    await delay(1800)
+    fs.writeFileSync(
+      path.join(output, 'janelas-iris-1380x900.png'),
+      (await win.webContents.capturePage()).toPNG()
+    )
+    const antesArraste = await evaluate(`document.querySelector('.janela').getBoundingClientRect().left`)
+    await evaluate(`(() => {
+      const h = document.querySelector('.janela header'), o = { bubbles: true, pointerId: 7, clientX: 300, clientY: 120 };
+      h.dispatchEvent(new PointerEvent('pointerdown', o));
+      h.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: 180, clientY: 160 }));
+      h.dispatchEvent(new PointerEvent('pointerup', o));
+    })()`)
+    await delay(400)
+    const depoisArraste = await evaluate(`document.querySelector('.janela').getBoundingClientRect().left`)
+    assert.ok(antesArraste - depoisArraste > 100, `janela arrasta (${antesArraste} → ${depoisArraste})`)
+    await evaluate(`document.querySelector('.janela header button').click()`)
+    await waitFor(`document.querySelectorAll('.janela').length === 2`, 'fechar uma janela')
+    win.setContentSize(700, 650)
+    await waitFor('window.innerWidth === 700', 'volta ao compacto')
     await click('.sidebar button[title="Segurança"]')
     await waitFor(
       `document.querySelector('.camera-card h3')?.textContent === 'Sala principal'`,
@@ -501,10 +546,35 @@ if (!process.versions.electron) {
       `[...document.querySelectorAll('.vigia-panel button')].find(b=>b.textContent==='Adicionar área').click()`
     )
     await waitFor(`!!document.querySelector('.vigia-zone-saved')`, 'zone added')
+    // Painel de regras: cartões de alvo, opções prontas e chave do horário
+    const botao = (sel, texto) =>
+      `[...document.querySelectorAll(${JSON.stringify(sel)})].find(b=>b.textContent.includes(${JSON.stringify(texto)}))`
+    await evaluate(`${botao('.vigia-alvo', 'Animais')}.click()`)
+    await evaluate(`${botao('.vigia-segmento button', 'Só certeza')}.click()`)
+    await evaluate(`document.querySelectorAll('.vigia-chave')[1].click()`)
+    await delay(200)
+    assert.equal(await evaluate(`${botao('.vigia-alvo', 'Animais')}.getAttribute('aria-pressed')`), 'true')
+    assert.equal(await evaluate(`!!document.querySelector('.vigia-dias')`), true, 'horário abre os dias')
+    await evaluate(`document.querySelector('.vigia-secao').scrollIntoView()`)
+    await delay(150)
+    fs.writeFileSync(path.join(output, 'regras-protecao.png'), (await win.webContents.capturePage()).toPNG())
     await evaluate(
       `[...document.querySelectorAll('.vigia-panel button')].find(b=>b.textContent==='Salvar proteção').click()`
     )
     await waitFor(`window.__uiTest.monitor().ajustes.cameras.length===1`, 'zone persisted')
+    assert.deepEqual(
+      await evaluate(
+        `(({alvos, confianca, agenda}) => ({alvos, confianca, agenda: agenda.ativa}))(window.__uiTest.monitor().ajustes)`
+      ),
+      { alvos: ['pessoa', 'veiculo', 'animal'], confianca: 0.8, agenda: true },
+      'regras salvas'
+    )
+    // Volta a agenda: o resto do roteiro arma à mão.
+    await evaluate(`document.querySelectorAll('.vigia-chave')[1].click()`)
+    await evaluate(
+      `[...document.querySelectorAll('.vigia-panel button')].find(b=>b.textContent==='Salvar proteção').click()`
+    )
+    await waitFor(`window.__uiTest.monitor().ajustes.agenda.ativa===false`, 'agenda desligada')
     await evaluate(
       `[...document.querySelectorAll('.vigia-panel button')].find(b=>b.textContent==='Ativar Fora de casa').click()`
     )

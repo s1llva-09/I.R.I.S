@@ -38,9 +38,16 @@ const esperar = () =>
   let resposta = esperar()
   worker.postMessage({ id: 1, jpeg: imagem.toString('base64'), confianca: 0.65 })
   const positivo = await resposta
-  assert.ok(positivo.pessoas.length >= 2, 'Detectar pessoas reais no exemplo público')
+  assert.ok(
+    positivo.pessoas.filter((p) => p.categoria === 'pessoa').length >= 4,
+    'Detectar as 4 pessoas do exemplo público'
+  )
+  assert.ok(
+    positivo.pessoas.some((p) => p.label === 'bus' && p.categoria === 'veiculo'),
+    'Separa o ônibus como veículo'
+  )
   for (const p of positivo.pessoas) {
-    assert.equal(p.label, 'person')
+    assert.ok(['pessoa', 'animal', 'veiculo'].includes(p.categoria))
     assert.ok(p.score >= 0.65)
     assert.ok(
       p.box.xmin >= 0 && p.box.xmax <= 1 && p.box.ymin >= 0 && p.box.ymax <= 1,
@@ -59,7 +66,7 @@ const esperar = () =>
   worker.postMessage({ id: 3, jpeg: 'invalido', confianca: 0.65 })
   await assert.rejects(resposta, /analisar/)
   console.log(
-    `PASS detector real: ${positivo.pessoas.length} pessoas no exemplo, vazio sem pessoa e JPEG inválido tratado`
+    `PASS detector real: ${positivo.pessoas.length} detecções no exemplo (pessoas e ônibus), vazio sem pessoa e JPEG inválido tratado`
   )
 })()
   .catch((e) => {

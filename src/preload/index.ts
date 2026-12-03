@@ -57,6 +57,20 @@ const api = {
    */
   mudo: (mudo: boolean): void => ipcRenderer.send('voz:mudo', mudo),
 
+  /** Comando de voz: áudio mono 16 kHz vira texto pelo Whisper local, no main. */
+  ouvir: (audio: Float32Array): Promise<string> => ipcRenderer.invoke('voz:ouvir', audio),
+
+  /** true se o modelo de voz ainda vai carregar (o 1º uso baixa ~250 MB). */
+  ouvidoFrio: (): Promise<boolean> => ipcRenderer.invoke('voz:ouvidoFrio'),
+
+  /** "Seu dia": uso do PC e tarefas na fila, para a janela de abertura. */
+  dia: (): Promise<{
+    cpu: number
+    memoria: number
+    disco: number
+    tarefas: { descricao: string; status: string }[]
+  }> => ipcRenderer.invoke('dia:ler'),
+
   /**
    * Quantos rostos a câmera vê agora (2.6). -1 = sem câmera.
    *

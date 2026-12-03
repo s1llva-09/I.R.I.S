@@ -28,6 +28,24 @@ informações. Leituras, contadores e alertas precisam ter uma fonte real.
 Não adicionar porcentagens de proteção, pessoas fictícias, FPS inventado
 ou animações que simulem uma análise inexistente.
 
+### Camada HUD
+
+Referência pedida: assistentes no estilo Jarvis. Ela se traduz em:
+
+- **Grade de planta técnica** no fundo das áreas (`--fundo-hud`), estática e
+  quase imperceptível.
+- **Vidro** nos cards (`--vidro`, `--vidro-fio`): superfície translúcida com
+  fio ciano fino e brilho no topo.
+- **Etiqueta de card** em monoespaçada, maiúsculas espaçadas, no formato
+  `ÁREA • CONTEXTO` (ex.: `SEGURANÇA • CÂMERAS`). Maiúsculas espaçadas ficam
+  só aí, no sobretítulo e na barra do topo; abas, botões e textos não.
+- **Orbe** na abertura do Assistente ([Marca.tsx](src/renderer/src/Marca.tsx)):
+  anéis em volta do símbolo. Ao abrir, ignição (anéis em sequência, uma
+  varredura, o olho pisca). Em repouso gira devagar — exceção pedida pelo
+  usuário à regra de não mover em repouso; acelera processando e pulsa com o
+  microfone aberto. Abaixo dele, só leituras reais (proteção, câmeras,
+  alertas, cota) e o gráfico de detecções por hora.
+
 ## Cor
 
 | Papel | Referência | Uso |

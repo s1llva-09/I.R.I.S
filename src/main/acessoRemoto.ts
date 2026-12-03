@@ -7,7 +7,7 @@ import { certificadoLocal } from './tlsLocal'
 import { safeStorage, nativeImage } from 'electron'
 import icon from '../../resources/icon.png?asset'
 import { lerConfig, gravarConfig } from './banco'
-import { chavePublicaPush, cadastrarFcm, cadastrarPush, revogarPush } from './notificacoesCelular'
+import { chavePublicaPush, cadastrarPush, revogarPush } from './notificacoesCelular'
 import { paginaCelular, workerCelular } from './paginaCelular'
 import type { EstadoVigilancia } from '../shared/vigilancia'
 import type { criarCentralCameras } from './centralCameras'
@@ -61,6 +61,11 @@ export type ComandosCelular = {
   /** Pedidos de aprovação esperando resposta (o celular só lista para Admin). */
   aprovacoes: () => { id: string; acao: string; nivel: number; solicitante: string }[]
   responder: (id: string, ok: boolean, quem: Usuario, pin: string) => { ok: boolean; erro?: string }
+  /** A Íris no celular: só consulta (ferramentas de leitura), nunca age. */
+  conversar: (
+    historico: { role: 'user' | 'assistant'; content: string }[],
+    quem: Usuario
+  ) => Promise<string>
 }
 
 export class AcessoRemoto {
@@ -83,6 +88,8 @@ export class AcessoRemoto {
     private vigia: () => EstadoVigilancia,
     private comandos: ComandosCelular | null = null
   ) {}
+  /** Uma pergunta por vez: cada uma gasta cota de IA e segura o modelo. */
+  private conversando = false
   revogar(): void {
     this.parar()
     gravarConfig('acessoCelular', null)
@@ -277,27 +284,6 @@ export class AcessoRemoto {
           }
           return
         }
-        if (url.pathname === '/push/fcm' && req.method === 'POST') {
-          let corpo = ''
-          req.on('data', (d) => {
-            corpo += d
-            if (corpo.length > 5000) req.destroy()
-          })
-          req.on('end', () => {
-            try {
-              const quem = sessaoCelular(cookie)
-              if (!quem) throw new Error('Acesso revogado.')
-              const d = JSON.parse(corpo)
-              cadastrarFcm(d.token, d.nome, quem.id)
-              res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
-            } catch (e) {
-              res
-                .writeHead(400, { 'content-type': 'application/json' })
-                .end(JSON.stringify({ erro: (e as Error).message }))
-            }
-          })
-          return
-        }
         if (url.pathname === '/push/inscrever' && req.method === 'POST') {
           let corpo = ''
           req.on('data', (d) => {
@@ -314,6 +300,48 @@ export class AcessoRemoto {
               res
                 .writeHead(400, { 'content-type': 'application/json' })
                 .end(JSON.stringify({ erro: (e as Error).message }))
+            }
+          })
+          return
+        }
+        if (url.pathname === '/conversa' && req.method === 'POST') {
+          let corpo = ''
+          req.on('data', (d) => {
+            corpo += d
+            if (corpo.length > 24_000) req.destroy()
+          })
+          req.on('end', async () => {
+            const responder = (status: number, dados: object): void =>
+              void res
+                .writeHead(status, { 'content-type': 'application/json' })
+                .end(JSON.stringify(dados))
+            try {
+              const quem = sessaoCelular(cookie)
+              if (!quem || !this.comandos) return responder(403, { erro: 'Acesso revogado.' })
+              if (!pode(quem.papel, 'assistente.usar'))
+                throw new Error('Sua conta não usa o assistente.')
+              // Só user/assistant, curtas e as 10 últimas: nada de "system" vindo do celular.
+              const bruto = JSON.parse(corpo) as unknown
+              const historico = (Array.isArray(bruto) ? bruto : [])
+                .filter(
+                  (m): m is { role: 'user' | 'assistant'; content: string } =>
+                    !!m &&
+                    (m.role === 'user' || m.role === 'assistant') &&
+                    typeof m.content === 'string' &&
+                    !!m.content.trim()
+                )
+                .slice(-10)
+                .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }))
+              if (historico.at(-1)?.role !== 'user') throw new Error('Escreva uma pergunta.')
+              if (this.conversando) throw new Error('Ainda respondendo a pergunta anterior.')
+              this.conversando = true
+              try {
+                responder(200, { texto: await this.comandos.conversar(historico, quem) })
+              } finally {
+                this.conversando = false
+              }
+            } catch (e) {
+              responder(400, { erro: (e as Error).message })
             }
           })
           return

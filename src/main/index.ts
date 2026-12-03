@@ -18,13 +18,15 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import icon from '../../resources/icon.png?asset'
 import { conversar } from './llm'
 import { vigiarFoco, pararVigiaFoco, janelaEmFoco, primeiraLeitura, catalogo } from './ferramentas'
-import { rotular, usoHoje, lerConfig, gravarConfig } from './banco'
+import { rotular, usoHoje, lerConfig, gravarConfig, listarTarefas } from './banco'
+import si from 'systeminformation'
 import { Vigilancia } from './vigilancia'
 import { AcessoRemoto, enderecosPrivados } from './acessoRemoto'
 import { avisarContas, removerPush } from './notificacoesCelular'
 import { criarCentralCameras } from './centralCameras'
 import type { CameraSalva } from '../shared/cameras'
 import { ajustarRitmo, aquecerVoz, falar, pararFala } from './voz'
+import { ouvidoFrio, transcrever } from './ouvido'
 import { GATILHOS, iniciarGatilhos, pararGatilhos } from './gatilhos'
 import {
   cadastrarRosto,
@@ -150,8 +152,44 @@ const remoto = new AcessoRemoto(central, () => vigilancia.estado(), {
     } catch (e) {
       return { ok: false, erro: (e as Error).message }
     }
+  },
+  /**
+   * Íris no celular. Lista FECHADA de ferramentas de leitura (como nos gatilhos):
+   * nada de PowerShell, abrir programa, ler pastas do PC ou capturar a tela à
+   * distância. Origem 'remoto' soma no risco, e o que pedir confirmação morre
+   * aqui: quem age é quem está no computador.
+   */
+  conversar: async (historico) => {
+    conversando = true
+    try {
+      return await conversar(historico, {
+        origem: 'remoto',
+        ferramentas: FERRAMENTAS_CELULAR,
+        aoReceberTexto: () => {},
+        aoUsarFerramenta: () => {},
+        aoGerarVisual: () => {},
+        aoDetectarInjecao: () => {},
+        aoPedirAprovacao: async () => false
+      })
+    } finally {
+      conversando = false
+    }
   }
 })
+
+const FERRAMENTAS_CELULAR = new Set([
+  'hora_atual',
+  'buscar_web',
+  'estoque_consultar',
+  'minhas_estatisticas',
+  'meu_consumo',
+  'lembrancas',
+  'minhas_preferencias',
+  'minhas_tarefas',
+  'estado_do_pc',
+  'processos_pesados',
+  'mostrar_eventos'
+])
 
 /** Privacidade por grupo: do painel (quem = undefined) ou do celular (quem = dono da sessão). */
 function aplicarPrivacidade(id: string, ligar: boolean, quem?: Usuario): void {
@@ -247,7 +285,8 @@ function criarJanela(): void {
      */
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#14171d', symbolColor: '#bdc2cc', height: 40 },
-    ...(process.platform === 'linux' ? { icon } : {}),
+    // Em todo sistema: sem isto o Windows mostrava o átomo do electron.exe na barra.
+    icon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
@@ -864,6 +903,23 @@ function registrarIPC(): void {
   ipcMain.on('voz:falar', (_e, texto: string) => falar(texto))
   ipcMain.on('voz:parar', () => pararFala())
   ipcMain.on('voz:mudo', (_e, mudo: boolean) => (vozMuda = mudo))
+  ipcMain.handle('voz:ouvir', (_e, audio: Float32Array) => transcrever(audio))
+  ipcMain.handle('voz:ouvidoFrio', () => ouvidoFrio())
+  // "Seu dia": o que a Íris sabe de verdade agora (PC e fila de tarefas). Nada inventado.
+  ipcMain.handle('dia:ler', async () => {
+    const [cpu, mem, discos] = await Promise.all([si.currentLoad(), si.mem(), si.fsSize()])
+    const disco = discos.find((d) => d.mount === 'C:') ?? discos[0]
+    return {
+      cpu: Math.round(cpu.currentLoad),
+      // active e não used: no Windows o used soma o cache e pareceria tudo cheio.
+      memoria: Math.round((mem.active / mem.total) * 100),
+      disco: Math.round(disco?.use ?? 0),
+      tarefas: listarTarefas()
+        .filter((t) => t.status === 'pendente' || t.status === 'rodando')
+        .slice(0, 5)
+        .map((t) => ({ descricao: t.descricao, status: t.status }))
+    }
+  })
   let ultimoEstadoVisual = ''
   let ultimoEventoVisual = 0
   ipcMain.on('presenca:leitura', (_e, l: Leitura, miniatura?: string, fonte?: string) => {

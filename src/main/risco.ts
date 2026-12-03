@@ -199,13 +199,14 @@ export function avaliar(ctx: Contexto): Avaliacao {
    * o gatilho.ts recusa qualquer confirmação, porque a única alternativa
    * seria aprovar sozinho de madrugada.
    *
-   * +2 e não +1 pelo que ele faz em COMBINAÇÃO com a contaminação. O gatilho
-   * usa `listar_pasta`, que é FONTE_EXTERNA: uma pasta com nome de arquivo
-   * malicioso contamina o contexto (+2) e, num turno interativo, isso vira um
-   * modal que você lê. Sem este +2, o mesmo caminho num gatilho daria
-   * 1 + 2 = 3, dentro do limiar, e executaria calado. Com ele dá 5, para, e
-   * como não há ninguém pra aprovar, a ação morre — que é o comportamento
-   * certo pra uma sugestão que veio de um nome de arquivo.
+   * +2 e não +1 pelo que ele faz em COMBINAÇÃO com a contaminação. Um nome de
+   * arquivo malicioso lido por `listar_pasta` contamina o contexto; se depois
+   * vier uma ferramenta que AGE (fora de SEM_EFEITO), a contaminação soma +2
+   * e, num turno interativo, isso vira um modal que você lê. Sem este +2, um
+   * nível 1 contaminado num gatilho daria 1 + 2 = 3, dentro do limiar, e
+   * executaria calado. Com ele dá 5, para, e como não há ninguém pra aprovar,
+   * a ação morre — o comportamento certo pra uma sugestão que veio de um nome
+   * de arquivo. A releitura em si (SEM_EFEITO) não sobe: ler não é agir.
    */
   if (ctx.origem === 'gatilho') {
     pesar(2, 'disparado por gatilho, sem pedido do usuário')

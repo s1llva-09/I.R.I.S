@@ -15,11 +15,11 @@ import {
 import Seguranca from './Seguranca'
 import Porta from './Porta'
 import { useEffect, useRef, useState, type JSX } from 'react'
-import Painel from './Painel'
-import { Atencao, Enviar, Prompt, Pulso, Seta } from './icones'
+import Janelas, { type Janela } from './Janelas'
+import { Atencao, Enviar, Microfone, Prompt, Pulso, Seta } from './icones'
 import WebcamsContinuas from './WebcamsContinuas'
 import Shell, { BoasVindas, type Destino } from './Shell'
-import { alternarVoz, criarLeitor, parar } from './voz'
+import { alternarVoz, criarLeitor, gravar, parar } from './voz'
 import Config from './Config'
 import { ConfiguracaoInicial, TelaBloqueio } from './Acesso'
 import { erroLimpo, useAcesso } from './acessoUtil'
@@ -53,6 +53,25 @@ export default function App(): JSX.Element {
   const [mensagens, setMensagens] = useState<Mensagem[]>([])
   const [rascunho, setRascunho] = useState('')
   const [pensando, setPensando] = useState(false)
+  // Comando de voz: gravando o microfone, ou o Whisper local transcrevendo.
+  const [ouvindo, setOuvindo] = useState<'' | 'gravando' | 'transcrevendo'>('')
+  const [avisoVoz, setAvisoVoz] = useState('')
+  const gravacao = useRef<AbortController | null>(null)
+  // Janelas que a Íris abre ao lado da conversa (câmera, eventos, gráficos).
+  const [janelas, setJanelas] = useState<Janela[]>([])
+  const proximaJanela = useRef(0)
+  const abrirJanela = (visual: Visual): void =>
+    setJanelas((js) => [...js, { id: ++proximaJanela.current, visual }].slice(-3))
+  // Ao abrir o app, depois da ignição do orbe, o ambiente entra em janelas.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      // A mais nova fica em cima: o resumo entra por último para ser o primeiro.
+      abrirJanela({ tipo: 'dia', titulo: 'Seu dia', dados: [] })
+      abrirJanela({ tipo: 'atividade', titulo: 'Atividade · 24 h', dados: [] })
+      abrirJanela({ tipo: 'resumo', titulo: 'Ambiente agora', dados: [] })
+    }, 1500)
+    return () => window.clearTimeout(t)
+  }, [])
   // O valor real vem da config logo abaixo; `true` é só o primeiro frame,
   // antes do IPC responder.
   const [vozAtiva, setVozAtiva] = useState(true)
@@ -370,9 +389,10 @@ export default function App(): JSX.Element {
       }
     })
 
-    const pararVisual = window.api.aoGerarVisual((visual) =>
+    const pararVisual = window.api.aoGerarVisual((visual) => {
       alterarUltima((m) => ({ ...m, visuais: [...(m.visuais ?? []), visual] }))
-    )
+      abrirJanela(visual)
+    })
 
     const pararInjecao = window.api.aoDetectarInjecao((ferramenta) => setInjecao({ ferramenta }))
 
@@ -459,8 +479,45 @@ export default function App(): JSX.Element {
   }, [])
 
   // ---------- envio ----------
-  async function enviar(): Promise<void> {
-    const texto = rascunho.trim()
+  // 1º clique abre o microfone; 2º clique é "terminei" (o silêncio também encerra).
+  async function ouvirComando(): Promise<void> {
+    if (gravacao.current) {
+      gravacao.current.abort()
+      return
+    }
+    if (ouvindo || pensando) return
+    parar() // ela não pode ouvir a própria voz
+    setAvisoVoz('')
+    const controle = new AbortController()
+    gravacao.current = controle
+    setOuvindo('gravando')
+    try {
+      const audio = await gravar(controle.signal)
+      gravacao.current = null
+      if (!audio.length) {
+        setAvisoVoz('Não ouvi nada. Toque no microfone e fale.')
+        return
+      }
+      setOuvindo('transcrevendo')
+      if (await window.api.ouvidoFrio())
+        setAvisoVoz('Preparando o reconhecimento de voz. No primeiro uso o modelo é baixado.')
+      const texto = await window.api.ouvir(audio)
+      setAvisoVoz(texto ? '' : 'Não entendi. Tente de novo.')
+      if (texto) void enviar(texto)
+    } catch (e) {
+      setAvisoVoz(
+        e instanceof DOMException
+          ? 'Microfone indisponível. Confira se ele está conectado e liberado no Windows.'
+          : erroLimpo(e)
+      )
+    } finally {
+      gravacao.current = null
+      setOuvindo('')
+    }
+  }
+
+  async function enviar(falado?: string): Promise<void> {
+    const texto = (falado ?? rascunho).trim()
     if (!texto || pensando) return
 
     // Corta a fala anterior: mandar coisa nova no meio significa que você
@@ -557,6 +614,7 @@ export default function App(): JSX.Element {
             window.api.config.gravar('vozAtiva', novo)
           }}
           pensando={pensando}
+          ouvindo={ouvindo !== ''}
           estado={estado}
           rostos={visao.rostos}
           desconhecidos={visao.desconhecidos}
@@ -565,6 +623,10 @@ export default function App(): JSX.Element {
           aoBloquear={() => void window.api.acesso.bloquear()}
         >
           <div className="conversation" hidden={config || seguranca || porta}>
+            <Janelas
+              janelas={janelas}
+              fechar={(id) => setJanelas((js) => js.filter((j) => j.id !== id))}
+            />
             {/*
         Vazio, a abertura fica centrada na vertical. Ancorada no topo sobrava
         um buraco de 400px embaixo; ancorada embaixo o buraco só subiu. Uma
@@ -579,11 +641,8 @@ export default function App(): JSX.Element {
             >
               {mensagens.length === 0 ? (
                 <BoasVindas
-                  aoSeguranca={() => navegar('seguranca')}
-                  aoComando={(texto) => {
-                    setRascunho(texto)
-                    campo.current?.focus()
-                  }}
+                  estado={pensando ? 'pensando' : ouvindo ? 'ouvindo' : 'espera'}
+                  nome={usuario?.nome}
                 />
               ) : (
                 <div className="space-y-7">
@@ -636,9 +695,15 @@ export default function App(): JSX.Element {
 
                           {/* Antes do texto: o gráfico chega junto com a chamada da
                       ferramenta, enquanto a frase do modelo ainda está streamando. */}
-                          {m.visuais?.map((v, j) => (
-                            <Painel key={j} visual={v} />
-                          ))}
+                          {!!m.visuais?.length && (
+                            <div className="visual-etiquetas">
+                              {m.visuais.map((v, j) => (
+                                <button key={j} onClick={() => abrirJanela(v)}>
+                                  ▣ {v.titulo}
+                                </button>
+                              ))}
+                            </div>
+                          )}
 
                           {m.erro ? (
                             <Falha erro={m.erro} />
@@ -695,13 +760,23 @@ export default function App(): JSX.Element {
                   onChange={(e) => setRascunho(e.target.value)}
                   onKeyDown={aoTeclar}
                   rows={1}
-                  placeholder="Escreva uma pergunta ou um comando"
+                  placeholder={ouvindo === 'gravando' ? 'Ouvindo…' : 'Pergunte ou peça algo à Íris'}
                   aria-label="Comando para a Íris"
                   aria-describedby="composer-ajuda"
                   className="max-h-40 min-w-0 flex-1 resize-none border-none bg-transparent py-1.5 leading-[1.65] text-tinta caret-sinal outline-none select-text placeholder:text-tinta-3 focus-visible:outline-none"
                 />
                 <button
-                  onClick={enviar}
+                  onClick={() => void ouvirComando()}
+                  aria-label={ouvindo === 'gravando' ? 'Terminar de falar' : 'Falar um comando'}
+                  title={ouvindo === 'gravando' ? 'Terminar de falar' : 'Falar um comando'}
+                  aria-pressed={ouvindo === 'gravando'}
+                  disabled={pensando || ouvindo === 'transcrevendo'}
+                  className={`composer-mic shrink-0 self-end ${ouvindo ? 'is-' + ouvindo : ''}`}
+                >
+                  <Microfone width={17} height={17} />
+                </button>
+                <button
+                  onClick={() => void enviar()}
                   aria-label="Enviar comando"
                   title="Enviar comando (Enter)"
                   disabled={pensando || !rascunho.trim()}
@@ -710,10 +785,16 @@ export default function App(): JSX.Element {
                   <Enviar width={17} height={17} />
                 </button>
               </div>
-              <div className="composer-help" id="composer-ajuda">
-                <span>Consultas e comandos</span>
-                <span>Enter para enviar · Shift + Enter para nova linha</span>
-              </div>
+              <p id="composer-ajuda" className="sr-only">
+                Enter envia; Shift + Enter quebra a linha.
+              </p>
+              <p className="composer-status" role="status">
+                {ouvindo === 'gravando'
+                  ? 'Ouvindo… fale o comando'
+                  : ouvindo === 'transcrevendo' && !avisoVoz
+                    ? 'Transcrevendo no computador…'
+                    : avisoVoz}
+              </p>
             </footer>
           </div>
 

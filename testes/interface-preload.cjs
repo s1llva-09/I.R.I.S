@@ -84,6 +84,7 @@ const api = {
   aoReceberTexto: subscribe('texto'),
   aoUsarFerramenta: subscribe('ferramenta'),
   aoGerarVisual: subscribe('visual'),
+  dia: async () => ({ cpu: 23, memoria: 48, disco: 61, tarefas: [{ descricao: 'Resumo da proteção às 7h', status: 'pendente' }] }),
   aoDetectarInjecao: subscribe('injecao'),
   aoPedirAprovacao: subscribe('aprovacao'),
   aoEncerrarAprovacao: () => () => {},

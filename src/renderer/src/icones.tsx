@@ -30,6 +30,52 @@ function Base({ children, ...resto }: Props & { children: React.ReactNode }): JS
   )
 }
 
+/** Silhueta de pessoa: cabeça e ombros. */
+export function Pessoa(props: Props): JSX.Element {
+  return (
+    <Base {...props}>
+      <circle cx="8" cy="4.75" r="2.5" />
+      <path d="M3 14a5 5 0 0 1 10 0" />
+    </Base>
+  )
+}
+
+/** Carro visto de lado. */
+export function Veiculo(props: Props): JSX.Element {
+  return (
+    <Base {...props}>
+      <path d="M2 11V8.5L3.75 4.75h8.5L14 8.5V11z" />
+      <path d="M2 8.5h12" />
+      <circle cx="4.75" cy="12.5" r="1.25" />
+      <circle cx="11.25" cy="12.5" r="1.25" />
+    </Base>
+  )
+}
+
+/** Pegada de animal. */
+export function Pata(props: Props): JSX.Element {
+  return (
+    <Base {...props}>
+      <circle cx="3.75" cy="7.25" r="1.25" />
+      <circle cx="6.5" cy="4" r="1.25" />
+      <circle cx="9.5" cy="4" r="1.25" />
+      <circle cx="12.25" cy="7.25" r="1.25" />
+      <path d="M8 8.75c-2 0-3.5 2-3.5 3.5 0 1.25 1 1.6 2 1.4.6-.1 1-.3 1.5-.3s.9.2 1.5.3c1 .2 2-.15 2-1.4 0-1.5-1.5-3.5-3.5-3.5z" />
+    </Base>
+  )
+}
+
+/** Microfone de mesa. */
+export function Microfone(props: Props): JSX.Element {
+  return (
+    <Base {...props}>
+      <rect x="6" y="1.75" width="4" height="7.5" rx="2" />
+      <path d="M3.5 7.5a4.5 4.5 0 0 0 9 0" />
+      <path d="M8 12v2.25" />
+    </Base>
+  )
+}
+
 /** Alto-falante com duas ondas. */
 export function Som(props: Props): JSX.Element {
   return (
@@ -142,6 +188,16 @@ export function Ajustes(props: Props): JSX.Element {
     <Base {...props}>
       <path d="M3 2v12M8 2v12M13 2v12" />
       <path d="M1 5h4M6 10h4M11 6h4" strokeWidth="3" />
+    </Base>
+  )
+}
+
+/** Janela com a coluna lateral: abre e recolhe a navegação. */
+export function PainelLateral(props: Props): JSX.Element {
+  return (
+    <Base {...props}>
+      <rect x="1.75" y="2.5" width="12.5" height="11" rx="1.5" />
+      <path d="M6 2.5v11" />
     </Base>
   )
 }

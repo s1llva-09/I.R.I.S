@@ -432,109 +432,9 @@ textarea {
   padding: 20px 8px 30px;
   text-align: left;
 }
-.welcome-mark {
-  width: 76px;
-  height: 64px;
-  display: grid;
-  place-items: center;
-  margin-bottom: 18px;
-  border: 1px solid var(--color-fio);
-  border-radius: 16px;
-  background: radial-gradient(circle at 50% 45%, rgb(53 224 242 / 0.12), transparent 70%),
-    var(--color-chapa);
-}
-.eyebrow .marca-nome {
-  letter-spacing: 0.1em;
-}
 .eyebrow {
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-tinta-3);
-}
-.welcome h1 {
-  margin: 8px 0 12px;
-  font-size: clamp(26px, 3vw, 34px);
-  font-weight: 600;
-  letter-spacing: -0.035em;
-}
-.welcome > p {
-  max-width: 540px;
-  color: var(--color-tinta-2);
-  font-size: 14px;
-  line-height: 1.75;
-}
-.welcome-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--color-tinta-3);
-  margin-top: 20px;
-}
-.welcome-shortcuts-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 28px;
-  margin-bottom: 12px;
-}
-.welcome-shortcuts-title h2 {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-tinta-2);
-}
-.welcome-shortcuts-title span {
-  font-size: 11px;
-  color: var(--color-tinta-3);
-}
-.welcome-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  background: var(--color-chapa);
-  border: 1px solid var(--color-fio);
-  border-radius: 10px;
-  overflow: hidden;
-}
-.welcome-actions button {
-  position: relative;
-  text-align: left;
-  padding: 18px 48px 18px 66px;
-  border-bottom: 1px solid var(--color-fio);
-  transition: background 140ms;
-  min-width: 0;
-}
-.welcome-actions button:last-child {
-  border-bottom: 0;
-}
-.welcome-actions button:hover {
-  background: #152a3b;
-}
-.welcome-actions button > svg:first-child {
-  position: absolute;
-  top: 22px;
-  left: 22px;
-  width: 22px;
-  height: 22px;
-  color: var(--color-tinta-2);
-}
-.welcome-actions strong {
-  display: block;
-  font-size: 14px;
-  font-weight: 500;
-  margin-bottom: 3px;
-}
-.welcome-actions span {
-  display: block;
-  font-size: 12px;
-  color: var(--color-tinta-3);
-}
-.welcome-actions button > svg:last-child {
-  position: absolute;
-  right: 20px;
-  top: calc(50% - 7px);
-  width: 14px;
-  height: 14px;
   color: var(--color-tinta-3);
 }
 .conversation .conversation-entry {
@@ -571,21 +471,7 @@ textarea {
     padding: 6px;
   }
 }
-@media (max-width: 800px) and (max-height: 740px) {
-  .welcome-shortcuts-title {
-    margin-top: 16px;
-    margin-bottom: 8px;
-  }
-  .welcome-actions button {
-    padding: 12px 40px 12px 54px;
-  }
-  .welcome-actions button > svg:first-child {
-    left: 16px;
-    top: 20px;
-    width: 20px;
-    height: 20px;
-  }
-}
+
 .settings-page {
   background: var(--color-fundo);
 }
@@ -1152,7 +1038,8 @@ textarea {
   .engine-state {
     display: none;
   }
-  .composer-help > span:first-child {
+  /* Só a legenda fixa some; o estado do comando de voz continua visível. */
+  .composer-help > span:first-child:not(.text-sinal) {
     display: none;
   }
   .window-brand {
@@ -1183,9 +1070,6 @@ textarea {
 @media (max-width: 800px) and (max-height: 740px) {
   .conversation > main {
     padding-block: 16px;
-  }
-  .welcome-note {
-    margin-top: 16px;
   }
 }
 @media (max-width: 850px) and (max-height: 740px) {
@@ -1266,26 +1150,6 @@ textarea {
 .nav-item.is-active > svg {
   color: var(--color-sinal);
 }
-.welcome-mark,
-.welcome-actions {
-  animation: entrar 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-.welcome-actions {
-  animation-delay: 60ms;
-}
-.welcome-actions button > svg:first-child,
-.welcome-actions button > svg:last-child {
-  transition:
-    color 160ms,
-    transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.welcome-actions button:hover > svg:first-child {
-  color: var(--color-sinal);
-}
-.welcome-actions button:hover > svg:last-child {
-  color: var(--color-tinta-2);
-  transform: translateX(3px);
-}
 .composer button {
   transition:
     background 140ms,
@@ -1306,4 +1170,734 @@ textarea {
 .door-feed,
 .door-presence {
   animation: entrar 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* ============================================================
+   Camada "tech": Assistente e Modo porta.
+   Barra do topo como console (mono, maiúsculas), brilho ciano no ativo.
+   ============================================================ */
+.workspace-breadcrumb,
+.engine-state {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 10.5px;
+}
+.engine-state.is-thinking {
+  text-shadow: 0 0 10px rgb(53 224 242 / 0.6);
+}
+.composer:focus-within {
+  border-color: var(--color-sinal);
+  box-shadow:
+    0 0 0 1px rgb(53 224 242 / 0.35),
+    0 12px 30px -18px rgb(53 224 242 / 0.6);
+}
+.nav-item.is-active {
+  box-shadow:
+    inset 0 0 0 1px rgb(53 224 242 / 0.22),
+    0 8px 22px -14px rgb(53 224 242 / 0.7);
+}
+/* Modo porta: o relógio com cara de instrumento */
+.door-header time {
+  font-size: 15px;
+  text-shadow: 0 0 12px rgb(53 224 242 / 0.35);
+}
+
+/* ============================================================
+   Camada HUD (referência: assistentes no estilo Jarvis).
+   Grade de planta técnica no fundo, superfícies de vidro com fio
+   ciano, etiqueta "ÁREA • CONTEXTO" no topo dos cards e o orbe.
+   Tudo estático; só o orbe se mexe, e só com estado real.
+   ============================================================ */
+:root {
+  --fundo-hud:
+    radial-gradient(900px 460px at 50% -12%, rgb(53 224 242 / 0.08), transparent 70%),
+    linear-gradient(rgb(53 224 242 / 0.035) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgb(53 224 242 / 0.035) 1px, transparent 1px) 0 0 / 32px 32px,
+    var(--color-fundo);
+  --vidro: linear-gradient(180deg, rgb(53 224 242 / 0.05), transparent 42%), rgb(10 24 36 / 0.82);
+  --vidro-fio: rgb(53 224 242 / 0.16);
+}
+.app-body .workspace,
+.workspace-content .security-dashboard,
+.workspace-content .settings-page,
+.workspace-content .door-monitor {
+  background: var(--fundo-hud);
+}
+.engine-state {
+  letter-spacing: 0.26em;
+}
+
+/* Abertura do Assistente: orbe vivo, saudação digitada e leitura de dados reais */
+.welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.orbe {
+  display: block;
+  width: min(320px, 40vh);
+  height: min(320px, 40vh);
+  margin: 0 auto 10px;
+  overflow: visible;
+  filter: drop-shadow(0 0 34px rgb(53 224 242 / 0.32));
+  /* Ignição ao abrir; depois flutua devagar, como quem respira. */
+  animation:
+    ignicao 800ms cubic-bezier(0.2, 0.7, 0.2, 1) both,
+    flutuar 7s 800ms ease-in-out infinite alternate;
+}
+@keyframes flutuar {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-12px);
+  }
+}
+/* A íris passeia pelo ambiente; ouvindo, para no centro e presta atenção. */
+.orbe .simbolo-iris {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: olhar 11s 2.2s ease-in-out infinite;
+}
+.orbe.is-ouvindo .simbolo-iris {
+  animation: none;
+}
+@keyframes olhar {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  18% {
+    transform: translate(-9px, 2px);
+  }
+  30% {
+    transform: translate(-9px, 2px);
+  }
+  48% {
+    transform: translate(8px, -3px);
+  }
+  62% {
+    transform: translate(8px, -3px);
+  }
+  78% {
+    transform: translate(2px, 4px);
+  }
+}
+@keyframes ignicao {
+  from {
+    opacity: 0;
+    transform: scale(0.8) rotate(-40deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.orbe :is(.orbe-a, .orbe-b, .orbe-ticks, .orbe-fio, .orbe-nucleo, .orbe-olho) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* Em repouso gira devagar (pedido do usuário); a entrada é escalonada anel a anel. */
+.orbe .orbe-ticks {
+  animation:
+    surgir 500ms 100ms both,
+    girar 90s linear infinite;
+}
+.orbe .orbe-fio {
+  animation: surgir 500ms 200ms both;
+}
+.orbe .orbe-a {
+  animation:
+    surgir 500ms 300ms both,
+    girar 24s linear infinite;
+}
+.orbe .orbe-b {
+  animation:
+    surgir 500ms 400ms both,
+    girar 36s linear infinite reverse;
+}
+.orbe .orbe-nucleo {
+  animation: respirar 4.5s ease-in-out infinite alternate;
+}
+.orbe .orbe-olho {
+  animation:
+    surgir 400ms 500ms both,
+    piscar-olho 320ms 1800ms ease-in-out;
+}
+.orbe .orbe-scan {
+  opacity: 0;
+  animation: varrer 1100ms 600ms ease-in-out both;
+  filter: drop-shadow(0 0 6px rgb(53 224 242 / 0.9));
+}
+.orbe.is-pensando .orbe-a {
+  animation-duration: 500ms, 3s;
+}
+.orbe.is-pensando .orbe-b {
+  animation-duration: 500ms, 5s;
+}
+.orbe.is-ouvindo .orbe-nucleo {
+  animation: escuta 0.9s ease-in-out infinite alternate;
+}
+@keyframes respirar {
+  from {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+@keyframes escuta {
+  from {
+    transform: scale(0.9);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1.3);
+    opacity: 1;
+  }
+}
+@keyframes piscar-olho {
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes varrer {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  15%,
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(178px);
+  }
+}
+.welcome-estado {
+  display: block;
+  margin-bottom: 8px;
+  /* o espaçamento entra depois da última letra; o recuo devolve o centro */
+  padding-left: 0.42em;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.42em;
+  color: var(--color-sinal);
+}
+.welcome-saudacao {
+  margin: 0 0 26px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--color-tinta);
+  animation: digitar 900ms steps(24) 700ms both;
+}
+@keyframes digitar {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@media (max-width: 800px) {
+  .orbe {
+    width: 140px;
+    height: 140px;
+  }
+  .welcome-saudacao {
+    margin-bottom: 16px;
+    font-size: 20px;
+  }
+}
+
+/* Comando de voz. .composer na frente: o botão de enviar (.composer button) é ciano cheio. */
+.composer .composer-mic {
+  border-color: var(--color-fio-forte);
+  background: transparent;
+  color: var(--color-tinta-2);
+  transition:
+    border-color 140ms,
+    color 140ms,
+    background 140ms,
+    box-shadow 140ms;
+}
+.composer .composer-mic:hover:not(:disabled) {
+  border-color: var(--color-sinal);
+  background: transparent;
+  color: var(--color-sinal);
+}
+.composer .composer-mic.is-gravando,
+.composer .composer-mic.is-gravando:hover {
+  border-color: var(--color-sinal);
+  background: var(--color-sinal);
+  color: var(--color-sobre-sinal);
+  box-shadow:
+    0 0 0 4px rgb(53 224 242 / 0.15),
+    0 0 22px rgb(53 224 242 / 0.5);
+}
+.composer .composer-mic.is-transcrevendo {
+  border-color: var(--color-sinal);
+  color: var(--color-sinal);
+}
+.composer .composer-mic:disabled:not(.is-transcrevendo) {
+  opacity: 0.35;
+}
+
+/* Navegação recolhível: começa só com ícones (as mesmas regras da janela estreita). */
+.sidebar {
+  transition:
+    width 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    padding 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.sidebar.is-recolhida {
+  width: 68px;
+  padding: 20px 8px 0;
+}
+.sidebar.is-recolhida .brand-lockup {
+  padding: 0;
+  justify-content: center;
+  margin-bottom: 25px;
+}
+.sidebar.is-recolhida
+  :is(
+    .brand-lockup > div:last-child,
+    .nav-caption,
+    .nav-item > span,
+    .nav-item > i,
+    .quota-card,
+    .local-status,
+    .sidebar-signature > span
+  ) {
+  display: none;
+}
+.sidebar.is-recolhida .nav-item {
+  justify-content: center;
+  padding: 13px 0;
+}
+/* Recolhida, o cadeado continua à mão: bloquear não pode depender de abrir o menu. */
+.sidebar.is-recolhida .sidebar-signature {
+  justify-content: center;
+  padding-inline: 0;
+}
+.sidebar.is-recolhida .sidebar-bottom {
+  padding-bottom: 17px;
+}
+.menu-alternar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 2px;
+  border: 1px solid var(--color-fio);
+  border-radius: 8px;
+  color: var(--color-tinta-2);
+  transition:
+    border-color 140ms,
+    color 140ms;
+}
+.menu-alternar:hover,
+.menu-alternar[aria-expanded='true'] {
+  border-color: rgb(53 224 242 / 0.45);
+  color: var(--color-sinal);
+}
+
+/* Campo de comando: pílula flutuante, sem a linha de ajuda (ela vive no leitor de tela). */
+.composer {
+  width: min(780px, calc(100% - 60px));
+  margin: 0 auto 22px;
+  padding: 7px 7px 7px 18px;
+  border: 1px solid var(--vidro-fio);
+  border-radius: 26px;
+  background: var(--vidro);
+  box-shadow:
+    inset 0 1px 0 rgb(234 242 247 / 0.06),
+    0 18px 40px -26px rgb(0 0 0 / 0.95);
+}
+.composer > div:first-child {
+  gap: 8px;
+}
+.composer textarea {
+  padding-block: 7px;
+}
+.composer button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  align-self: flex-end;
+}
+.composer-status {
+  margin: 0;
+  padding: 0 0 6px;
+  font-size: 11.5px;
+  color: var(--color-sinal);
+}
+.composer-status:empty {
+  display: none;
+}
+@media (max-width: 800px) {
+  .composer {
+    width: calc(100% - 36px);
+  }
+}
+
+/* Barra recolhida: cadeado no mesmo eixo e tamanho de Configurações, sem divisória. */
+.sidebar.is-recolhida .sidebar-signature {
+  margin-top: 2px;
+  padding: 0;
+  border-top: 0;
+}
+.sidebar.is-recolhida .sidebar-signature .acesso-sair {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 12px 0;
+  border-radius: 10px;
+}
+
+/* Janelas da Íris: flutuam à direita da conversa, até três, a mais nova em cima. */
+.conversation {
+  position: relative;
+}
+.janelas {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(380px, calc(100% - 40px));
+  /* Sem overflow: uma janela arrastada não pode ser cortada pela pilha. */
+  pointer-events: none;
+}
+.janela {
+  position: relative;
+  pointer-events: auto;
+}
+.janela header {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.janela:active header {
+  cursor: grabbing;
+}
+.janela {
+  border: 1px solid rgb(53 224 242 / 0.28);
+  border-radius: 16px;
+  background: rgb(9 22 33 / 0.94);
+  backdrop-filter: blur(10px);
+  box-shadow:
+    inset 0 1px 0 rgb(234 242 247 / 0.06),
+    0 24px 50px -24px rgb(0 0 0 / 0.95),
+    0 0 0 1px rgb(53 224 242 / 0.05);
+  overflow: hidden;
+  /* backwards, não both: preso no fim, o transform da animação venceria o do arraste. */
+  animation: janela-entrar 320ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+@keyframes janela-entrar {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.janela header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  border-bottom: 1px solid var(--color-fio);
+}
+.janela header div {
+  flex: 1;
+  min-width: 0;
+}
+.janela header small {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-info);
+}
+.janela header strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.janela header button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--color-tinta-3);
+}
+.janela header button:hover {
+  color: var(--color-tinta);
+  background: rgb(234 242 247 / 0.06);
+}
+.janela-corpo {
+  max-height: 340px;
+  overflow: auto;
+}
+.janela-camera {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  background: #040b12;
+}
+.janela-camera img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.janela-camera.is-parada img {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+.janela-camera button {
+  position: relative;
+}
+.janela-selo {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 9px;
+  border: 1px solid var(--color-fio-forte);
+  border-radius: 999px;
+  background: rgb(4 11 18 / 0.8);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-tinta-2);
+}
+.janela-selo.is-vivo {
+  border-color: rgb(90 209 156 / 0.5);
+  color: var(--color-ok);
+}
+.janela-eventos {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+.janela-eventos li {
+  display: flex;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--color-fio);
+}
+.janela-eventos li:first-child {
+  border-top: 0;
+}
+.janela-eventos img,
+.janela-sem-foto {
+  flex-shrink: 0;
+  width: 64px;
+  height: 48px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-sulco) 0 6px,
+    rgb(26 48 66 / 0.5) 6px 7px
+  );
+}
+.janela-eventos time {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--color-info);
+}
+.janela-eventos p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-tinta-2);
+}
+.visual-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+.visual-etiquetas button {
+  padding: 4px 10px;
+  border: 1px solid rgb(53 224 242 / 0.3);
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--color-info);
+  transition:
+    background 140ms,
+    border-color 140ms;
+}
+.visual-etiquetas button:hover {
+  border-color: var(--color-sinal);
+  background: rgb(53 224 242 / 0.08);
+}
+/* Dentro de uma janela o gráfico encolhe: os 300px fixos do Painel cortariam o eixo. */
+.janela .recharts-responsive-container {
+  height: 230px !important;
+}
+
+/* Janelas de abertura: o ambiente agora (2×2) e a atividade das últimas 24 h */
+.janela-resumo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.janela-resumo > div {
+  display: grid;
+  gap: 5px;
+  padding: 13px 16px;
+  border-top: 1px solid var(--color-fio);
+}
+.janela-resumo > div:nth-child(-n + 2) {
+  border-top: 0;
+}
+.janela-resumo > div:nth-child(even) {
+  border-left: 1px solid var(--color-fio);
+}
+.janela-resumo small {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-tinta-3);
+}
+.janela-resumo strong {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.janela-resumo strong span {
+  font-size: 13px;
+  color: var(--color-tinta-3);
+}
+.janela-atividade {
+  margin: 0;
+  padding: 12px 16px 12px;
+}
+.janela-atividade figcaption {
+  font-size: 11.5px;
+  color: var(--color-tinta-2);
+}
+.janela-atividade svg {
+  display: block;
+  width: 100%;
+  height: 52px;
+  margin-top: 10px;
+}
+.janela-atividade circle {
+  fill: var(--color-fio-forte);
+}
+.janela-atividade rect {
+  fill: var(--color-sinal);
+  filter: drop-shadow(0 0 4px rgb(53 224 242 / 0.5));
+}
+.janela-eixo {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--color-tinta-3);
+}
+/* Janela "Seu dia": barras de uso do PC e fila de tarefas */
+.janela-dia {
+  display: grid;
+  gap: 9px;
+  padding: 14px 16px;
+}
+.janela-barra {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--color-tinta-2);
+}
+.janela-barra > div {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-sulco);
+  overflow: hidden;
+}
+.janela-barra i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-sinal);
+  box-shadow: 0 0 8px rgb(53 224 242 / 0.6);
+  transition: width 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.janela-barra i.is-alto {
+  background: var(--color-atencao);
+  box-shadow: none;
+}
+.janela-barra b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 11.5px;
+  text-align: right;
+  color: var(--color-tinta);
+}
+.janela-dia > small {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-tinta-3);
+}
+.janela-dia ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--color-tinta-2);
+}
+.janela-dia li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.janela-dia-status {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-fio-forte);
+}
+.janela-dia-status.is-rodando {
+  background: var(--color-sinal);
+  box-shadow: 0 0 8px var(--color-sinal);
+}
+.janela-dia-vazio {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-tinta-3);
 }

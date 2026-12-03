@@ -61,41 +61,45 @@ export default function SegurancaExtras({
       setOcupado(false)
     }
   }
+  const conexao = !sensor.ativo
+    ? { valor: 'Pausada', tom: 'neutro' }
+    : sensor.sinal
+      ? { valor: 'Recebendo', tom: 'ok' }
+      : erroRede.includes('Reconectando') || sensor.erro?.includes('Reconectando')
+        ? { valor: 'Reconectando', tom: 'atencao' }
+        : { valor: sensor.erro?.includes('parada') ? 'Imagem parada' : 'Sem sinal', tom: 'perigo' }
+  const segundos = sensor.ultimoQuadroEm
+    ? Math.max(0, Math.floor((agora - sensor.ultimoQuadroEm) / 1000))
+    : null
+  const leituras = [
+    { rotulo: 'Conexão', ...conexao },
+    {
+      rotulo: 'Último quadro',
+      valor: sensor.fonte === 'teste' ? 'Foto' : segundos === null ? '—' : `há ${segundos} s`,
+      tom: segundos === null ? 'neutro' : segundos < 6 ? 'ok' : 'perigo'
+    },
+    {
+      rotulo: 'Luminosidade',
+      valor: qualidade.luz === null ? '—' : `${qualidade.luz}%`,
+      tom:
+        qualidade.luz === null
+          ? 'neutro'
+          : qualidade.luz < 20 || qualidade.luz > 90
+            ? 'atencao'
+            : 'ok'
+    }
+  ]
+  // Repetições seguidas viram uma linha só, com contador: "Sinal indisponível ×6".
+  const linhas: { e: (typeof eventos)[number]; vezes: number }[] = []
+  for (const e of eventos) {
+    const ultima = linhas.at(-1)
+    if (ultima && ultima.e.texto === e.texto && !e.miniatura) ultima.vezes++
+    else linhas.push({ e, vezes: 1 })
+  }
   return (
     <section className="security-panel security-extras">
-      <h2>Diagnóstico e privacidade</h2>
-      <div className="security-diagnostics">
-        <span>
-          Conexão{' '}
-          <strong>
-            {!sensor.ativo
-              ? 'Pausada'
-              : sensor.sinal
-                ? 'Recebendo imagem'
-                : erroRede.includes('Reconectando') || sensor.erro?.includes('Reconectando')
-                  ? 'Reconectando…'
-                  : 'Sem sinal'}
-          </strong>
-        </span>
-        <span>
-          Último quadro{' '}
-          <strong>
-            {sensor.fonte === 'teste'
-              ? 'Foto estática'
-              : sensor.ultimoQuadroEm
-                ? `há ${Math.max(0, Math.floor((agora - sensor.ultimoQuadroEm) / 1000))}s`
-                : '—'}
-          </strong>
-        </span>
-        <span>
-          Luminosidade média <strong>{qualidade.luz === null ? '—' : `${qualidade.luz}%`}</strong>
-        </span>
-      </div>
-      <p>
-        {qualidade.avisos.join(' ') ||
-          'Iluminação e enquadramento sem alertas. Estimativa visual, não garantia de reconhecimento.'}
-      </p>
-      <div className="security-source-actions">
+      <div className="diag-topo">
+        <h2>Diagnóstico e privacidade</h2>
         <button
           className="security-button"
           disabled={ocupado}
@@ -114,9 +118,35 @@ export default function SegurancaExtras({
         >
           Ativar privacidade
         </button>
-        <label className="security-consent">
+      </div>
+      <div className="diag-leituras">
+        {leituras.map((l) => (
+          <div key={l.rotulo} className={`diag-leitura tom-${l.tom}`}>
+            <small>{l.rotulo}</small>
+            <strong>{l.valor}</strong>
+          </div>
+        ))}
+      </div>
+      {(sensor.erro?.includes('parada') || qualidade.avisos.length > 0) && (
+        <p className="diag-aviso">
+          {sensor.erro?.includes('parada') ? sensor.erro : qualidade.avisos.join(' ')}
+        </p>
+      )}
+      {mensagem && (
+        <p className="diag-aviso" role="status">
+          {mensagem}
+        </p>
+      )}
+
+      <div className="diag-historico-topo">
+        <h3>
+          Histórico visual <small>· 50 mais recentes</small>
+        </h3>
+        <label className="diag-chave">
           <input
             type="checkbox"
+            role="switch"
+            className="vigia-chave"
             checked={miniaturas}
             disabled={ocupado}
             onChange={(e) => {
@@ -134,21 +164,13 @@ export default function SegurancaExtras({
               })
             }}
           />
-          Guardar miniaturas de eventos
+          Miniaturas
         </label>
-        <button
-          className="security-button"
-          disabled={ocupado}
-          onClick={() => setConfirmar('imagens')}
-        >
+        <button className="diag-link" disabled={ocupado} onClick={() => setConfirmar('imagens')}>
           Apagar imagens
         </button>
-        <button
-          className="security-button"
-          disabled={ocupado}
-          onClick={() => setConfirmar('historico')}
-        >
-          Apagar histórico de presença
+        <button className="diag-link" disabled={ocupado} onClick={() => setConfirmar('historico')}>
+          Apagar histórico
         </button>
       </div>
       {confirmar && (
@@ -175,25 +197,19 @@ export default function SegurancaExtras({
           <button onClick={() => setConfirmar(null)}>Cancelar</button>
         </div>
       )}
-      {mensagem && <p role="status">{mensagem}</p>}
-      <h3>Histórico visual</h3>
-      <p>
-        Até 200 eventos locais; mostrando os 50 mais recentes. Miniaturas desativadas por padrão.
-      </p>
-      <div className="security-visual-history">
-        {!eventos.length && <p>Nenhuma mudança de presença registrada.</p>}
-        {eventos.map((e) => (
-          <article key={e.id}>
-            {e.miniatura && (
-              <img src={e.miniatura} alt="Imagem capturada no evento" loading="lazy" />
-            )}
-            <div>
-              <time>{new Date(e.momento).toLocaleString('pt-BR')}</time>
-              <p>{e.texto}</p>
-            </div>
-          </article>
+      <ol className="diag-linha-tempo">
+        {!linhas.length && <li className="diag-vazio">Nenhuma mudança de presença registrada.</li>}
+        {linhas.map(({ e, vezes }) => (
+          <li key={e.id}>
+            <time>{new Date(e.momento).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</time>
+            <span>
+              {e.texto}
+              {vezes > 1 && <b> ×{vezes}</b>}
+            </span>
+            {e.miniatura && <img src={e.miniatura} alt="Imagem capturada no evento" loading="lazy" />}
+          </li>
         ))}
-      </div>
+      </ol>
     </section>
   )
 }

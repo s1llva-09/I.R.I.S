@@ -14,6 +14,9 @@ import type { EventoVigilancia } from '../shared/vigilancia'
 
 const TIPOS: Record<EventoVigilancia['tipo'], string> = {
   pessoa: 'Pessoa na área protegida',
+  animal: 'Animal na área protegida',
+  veiculo: 'Veículo na área protegida',
+  suspeito: 'Movimentação para revisar',
   offline: 'Câmera sem sinal',
   recuperada: 'Câmera recuperada',
   sistema: 'Sistema'

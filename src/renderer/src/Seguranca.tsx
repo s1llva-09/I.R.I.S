@@ -934,53 +934,37 @@ export default function Seguranca({
           </span>
           <span className="security-disclosure">+</span>
         </summary>
-        <div className="security-phone-guide">
-          <div>
-            <span className="security-guide-number">01</span>
-            <h3>Vídeo ao vivo · iPhone e Android</h3>
-            <p>
-              Instale Camo no celular e Camo Studio no PC. Conecte por cabo USB ou pelo pareamento
-              Wi-Fi do Camo. Depois escolha a câmera Camo na lista abaixo.
-            </p>
-            <a
-              href="https://camo.com/support/camo/camo-getting-started"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Guia do Camo <Externo width={13} height={13} />
-            </a>
-          </div>
-          <div>
-            <span className="security-guide-number">02</span>
-            <h3>Android conectado ao Windows</h3>
-            <p>
-              No Windows 11, vincule um Android compatível em Bluetooth e dispositivos →
-              Dispositivos móveis e habilite a câmera conectada. Ela aparece como webcam na lista.
-            </p>
-            <a
-              href="https://support.microsoft.com/en-gb/windows/apps/phonelink/use-your-mobile-device-s-camera"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Requisitos e passo a passo <Externo width={13} height={13} />
-            </a>
-          </div>
-          <div>
-            <span className="security-guide-number">03</span>
-            <h3>Foto pelo navegador · sem instalar</h3>
-            <p>
-              Gere o QR abaixo, abra no Safari ou Chrome do celular e envie uma foto. O QR da Íris
-              usa HTTP local: ele envia fotos; não habilita vídeo contínuo nesse endereço.
-            </p>
-            <button
-              className="security-text-button"
-              onClick={() => conectarCelular()}
-              disabled={!!ocupado || !configPronta}
-            >
-              Gerar QR para enviar foto
-            </button>
-          </div>
-        </div>
+        <details className="security-guia">
+          <summary>Como usar o celular como câmera?</summary>
+          <ul>
+            <li>
+              <strong>Vídeo ao vivo (iPhone e Android)</strong>: Camo no celular e Camo Studio no PC,
+              por cabo ou Wi-Fi; depois escolha “Camo” na lista abaixo.{' '}
+              <a
+                href="https://camo.com/support/camo/camo-getting-started"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Guia do Camo <Externo width={12} height={12} />
+              </a>
+            </li>
+            <li>
+              <strong>Android no Windows 11</strong>: vincule em Bluetooth e dispositivos →
+              Dispositivos móveis; ele aparece como webcam.{' '}
+              <a
+                href="https://support.microsoft.com/en-gb/windows/apps/phonelink/use-your-mobile-device-s-camera"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Passo a passo <Externo width={12} height={12} />
+              </a>
+            </li>
+            <li>
+              <strong>Só uma foto</strong>: use “Enviar foto pelo celular” abaixo; serve para
+              cadastrar um rosto ou testar o reconhecimento.
+            </li>
+          </ul>
+        </details>
         <div className="security-management-grid">
           <section className="security-control-section">
             <h3>Fonte de imagem</h3>

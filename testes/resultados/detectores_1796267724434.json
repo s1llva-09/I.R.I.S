@@ -1,0 +1,284 @@
+{
+  "momento": "2026-12-03T03:14:24.094Z",
+  "limiar": 0.5,
+  "rodadas": 5,
+  "modelos": [
+    {
+      "id": "Xenova/yolos-tiny",
+      "nome": "YOLOS tiny (antes)",
+      "dtypes": [
+        "q8"
+      ],
+      "imagens": [
+        {
+          "arquivo": "bus.jpg",
+          "gabarito": {
+            "person": 4,
+            "bus": 1
+          },
+          "contagem": {
+            "person": 4,
+            "bus": 1
+          },
+          "deteccoes": [
+            {
+              "label": "person",
+              "score": 0.95
+            },
+            {
+              "label": "person",
+              "score": 0.999
+            },
+            {
+              "label": "person",
+              "score": 0.998
+            },
+            {
+              "label": "bus",
+              "score": 0.999
+            },
+            {
+              "label": "person",
+              "score": 0.996
+            }
+          ]
+        },
+        {
+          "arquivo": "zidane.jpg",
+          "gabarito": {
+            "person": 2
+          },
+          "contagem": {
+            "person": 3
+          },
+          "deteccoes": [
+            {
+              "label": "person",
+              "score": 0.994
+            },
+            {
+              "label": "person",
+              "score": 0.888
+            },
+            {
+              "label": "person",
+              "score": 0.563
+            }
+          ]
+        },
+        {
+          "arquivo": "gatos.jpg",
+          "gabarito": {
+            "cat": 2
+          },
+          "contagem": {
+            "cat": 2
+          },
+          "deteccoes": [
+            {
+              "label": "cat",
+              "score": 0.948
+            },
+            {
+              "label": "cat",
+              "score": 0.936
+            }
+          ]
+        },
+        {
+          "arquivo": "vazio.jpg",
+          "gabarito": {},
+          "contagem": {},
+          "deteccoes": []
+        }
+      ],
+      "dtype": "q8",
+      "carregarMs": 557,
+      "recall": 1,
+      "acertos": "9/9",
+      "falsosPositivos": 1,
+      "acertos065": "9/9",
+      "falsosPositivos065": 0,
+      "latenciaMedianaMs": 2188
+    },
+    {
+      "id": "onnx-community/dfine_n_coco-ONNX",
+      "nome": "D-FINE nano",
+      "dtypes": [
+        "fp32"
+      ],
+      "imagens": [
+        {
+          "arquivo": "bus.jpg",
+          "gabarito": {
+            "person": 4,
+            "bus": 1
+          },
+          "contagem": {
+            "person": 1
+          },
+          "deteccoes": [
+            {
+              "label": "person",
+              "score": 0.557
+            }
+          ]
+        },
+        {
+          "arquivo": "zidane.jpg",
+          "gabarito": {
+            "person": 2
+          },
+          "contagem": {
+            "person": 2
+          },
+          "deteccoes": [
+            {
+              "label": "person",
+              "score": 0.624
+            },
+            {
+              "label": "person",
+              "score": 0.692
+            }
+          ]
+        },
+        {
+          "arquivo": "gatos.jpg",
+          "gabarito": {
+            "cat": 2
+          },
+          "contagem": {
+            "cat": 2
+          },
+          "deteccoes": [
+            {
+              "label": "cat",
+              "score": 0.68
+            },
+            {
+              "label": "cat",
+              "score": 0.577
+            }
+          ]
+        },
+        {
+          "arquivo": "vazio.jpg",
+          "gabarito": {},
+          "contagem": {},
+          "deteccoes": []
+        }
+      ],
+      "dtype": "fp32",
+      "carregarMs": 844,
+      "recall": 0.556,
+      "acertos": "5/9",
+      "falsosPositivos": 0,
+      "acertos065": "2/9",
+      "falsosPositivos065": 0,
+      "latenciaMedianaMs": 117
+    },
+    {
+      "id": "onnx-community/dfine_s_coco-ONNX",
+      "nome": "D-FINE small",
+      "dtypes": [
+        "fp32"
+      ],
+      "imagens": [
+        {
+          "arquivo": "bus.jpg",
+          "gabarito": {
+            "person": 4,
+            "bus": 1
+          },
+          "contagem": {
+            "person": 5,
+            "bus": 1
+          },
+          "deteccoes": [
+            {
+              "label": "person",
+              "score": 0.979
+            },
+            {
+              "label": "bus",
+              "score": 0.971
+            },
+            {
+              "label": "person",
+              "score": 0.974
+            },
+            {
+              "label": "person",
+              "score": 0.977
+            },
+            {
+              "label": "person",
+              "score": 0.878
+            },
+            {
+              "label": "person",
+              "score": 0.512
+            }
+          ]
+        },
+        {
+          "arquivo": "zidane.jpg",
+          "gabarito": {
+            "person": 2
+          },
+          "contagem": {
+            "person": 3
+          },
+          "deteccoes": [
+            {
+              "label": "person",
+              "score": 0.948
+            },
+            {
+              "label": "person",
+              "score": 0.966
+            },
+            {
+              "label": "person",
+              "score": 0.526
+            }
+          ]
+        },
+        {
+          "arquivo": "gatos.jpg",
+          "gabarito": {
+            "cat": 2
+          },
+          "contagem": {
+            "cat": 2
+          },
+          "deteccoes": [
+            {
+              "label": "cat",
+              "score": 0.972
+            },
+            {
+              "label": "cat",
+              "score": 0.984
+            }
+          ]
+        },
+        {
+          "arquivo": "vazio.jpg",
+          "gabarito": {},
+          "contagem": {},
+          "deteccoes": []
+        }
+      ],
+      "dtype": "fp32",
+      "carregarMs": 813,
+      "recall": 1,
+      "acertos": "9/9",
+      "falsosPositivos": 2,
+      "acertos065": "9/9",
+      "falsosPositivos065": 0,
+      "latenciaMedianaMs": 245
+    }
+  ]
+}

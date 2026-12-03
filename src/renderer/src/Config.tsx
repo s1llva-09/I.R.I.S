@@ -483,14 +483,6 @@ function SecaoNuvem({
           alterar={alterar}
           dica="A sb_secret_… do projeto. Fica criptografada neste computador."
         />
-        <Campo
-          id="fcmConta"
-          rotulo="Firebase (alertas do app Android)"
-          cfg={cfg}
-          salvo={salvo}
-          alterar={alterar}
-          dica="Cole o JSON da conta de serviço do Firebase. Fica criptografado e não sobe para a nuvem."
-        />
         <div className="flex items-center justify-between gap-4">
           <p
             role="status"

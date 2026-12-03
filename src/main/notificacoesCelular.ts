@@ -3,18 +3,17 @@ import webpush from 'web-push'
 import { randomUUID } from 'crypto'
 import { lerConfig, gravarConfig } from './banco'
 import type { EventoVigilancia } from '../shared/vigilancia'
-import { enviarFcm } from './fcm'
 type Dispositivo = {
   id: string
   nome: string
   /** Web Push (navegador, PWA instalado). */
-  subscription?: webpush.PushSubscription
-  /** Token do Firebase (app Android). Um aparelho tem um ou outro. */
-  fcm?: string
+  subscription: webpush.PushSubscription
   /** Dono da sessão que ativou os alertas. Aparelhos de antes disso não têm. */
   usuarioId?: string
 }
-const dispositivos = (): Dispositivo[] => (lerConfig('celularesPush') as Dispositivo[] | null) ?? []
+// Aparelhos do antigo app Android (só token do Firebase, sem subscription) ficam de fora.
+const dispositivos = (): Dispositivo[] =>
+  ((lerConfig('celularesPush') as Dispositivo[] | null) ?? []).filter((d) => d.subscription)
 export function estadoPush(): {
   configurado: boolean
   dispositivos: { id: string; nome: string }[]
@@ -105,12 +104,7 @@ export async function avisarContas(
   let entregues = 0
   for (const d of alvo) {
     try {
-      if (d.fcm) {
-        await enviarFcm(d.fcm, aviso, 120)
-        entregues++
-        continue
-      }
-      await enviar(d.subscription!, JSON.stringify(aviso), {
+      await enviar(d.subscription, JSON.stringify(aviso), {
         TTL: 120,
         timeout: 15000,
         vapidDetails: {
@@ -125,22 +119,6 @@ export async function avisarContas(
     }
   }
   return entregues
-}
-/** App Android: guarda o token do Firebase como mais um aparelho de alerta. */
-export function cadastrarFcm(token: string, nome: string, usuarioId: string): void {
-  if (typeof token !== 'string' || !/^[A-Za-z0-9_:-]{20,4096}$/.test(token))
-    throw new Error('Token do Firebase inválido.')
-  const ds = dispositivos(),
-    antigo = ds.find((d) => d.fcm === token)
-  if (!antigo && ds.length >= 5)
-    throw new Error('Limite de cinco celulares. Remova um no computador.')
-  const d: Dispositivo = {
-    id: antigo?.id ?? randomUUID(),
-    nome: String(nome || 'App I.R.I.S').slice(0, 60),
-    fcm: token,
-    usuarioId
-  }
-  gravarConfig('celularesPush', antigo ? ds.map((x) => (x.id === d.id ? d : x)) : [...ds, d])
 }
 export function removerPush(id: string): void {
   gravarConfig(
@@ -198,12 +176,7 @@ export class FilaAlertas {
         if (enviados.includes(d.id) || !dispositivos().some((atual) => atual.id === d.id)) continue
         try {
           const aviso = { title: `I.R.I.S · ${e.camera}`, body: e.texto, id: e.id }
-          if (d.fcm) {
-            await enviarFcm(d.fcm, aviso)
-            enviados.push(d.id)
-            continue
-          }
-          await this.enviar(d.subscription!, JSON.stringify(aviso), {
+          await this.enviar(d.subscription, JSON.stringify(aviso), {
             TTL: 3600,
             timeout: 15000,
             vapidDetails: {

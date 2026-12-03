@@ -2,7 +2,7 @@ import type { Worker } from 'worker_threads'
 import criarWorker from './detectorPessoasWorker.ts?nodeWorker'
 import { join } from 'path'
 import { app } from 'electron'
-import type { PessoaDetectada } from '../shared/vigilancia'
+import type { Deteccao } from '../shared/vigilancia'
 
 export class DetectorPessoas {
   constructor(private cache = join(app.getPath('userData'), 'modelos-pessoas')) {}
@@ -10,7 +10,7 @@ export class DetectorPessoas {
   private pronto: Promise<void> | null = null
   private rejeitarInicio: ((e: Error) => void) | null = null
   private pendente: {
-    resolve: (p: PessoaDetectada[]) => void
+    resolve: (p: Deteccao[]) => void
     reject: (e: Error) => void
     timer: NodeJS.Timeout
   } | null = null
@@ -55,7 +55,7 @@ export class DetectorPessoas {
     })
     return this.pronto
   }
-  async analisar(jpeg: string, confianca: number): Promise<PessoaDetectada[]> {
+  async analisar(jpeg: string, confianca: number): Promise<Deteccao[]> {
     await this.iniciar()
     if (this.pendente) throw new Error('Detector ocupado')
     return new Promise((resolve, reject) => {

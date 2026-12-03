@@ -47,7 +47,10 @@ body,
 }
 body {
   margin: 0;
-  background: var(--color-fundo);
+  background:
+    radial-gradient(1100px 520px at 50% -8%, rgb(53 224 242 / 0.06), transparent 70%),
+    var(--color-fundo);
+  background-attachment: fixed;
   color: var(--color-tinta);
   font-family: var(--font-sans);
   font-size: 14px;

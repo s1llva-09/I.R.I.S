@@ -1,17 +1,37 @@
 import { randomUUID } from 'crypto'
 import {
+  NOME_CATEGORIA,
   pontoNaZona,
   type AjustesVigilancia,
+  type Categoria,
+  type Deteccao,
   type EventoVigilancia,
-  type PessoaDetectada,
   type SaudeCamera
 } from '../shared/vigilancia'
+
+/**
+ * Movimentação para revisar (só pessoas). Heurística, não conclusão sobre intenção:
+ * - PARADO: a mesma visita segue na área por 1 min;
+ * - RETORNOS: 3 visitas separadas na mesma área em 10 min ("rondando").
+ * Uma visita termina depois de SAIDA sem ser vista; isso absorve o quadro em que
+ * o detector pisca, que de outro modo viraria uma "volta" falsa.
+ * ponytail: limiares fixos; viram ajuste na tela se o uso real pedir.
+ */
+const PARADO = 60_000
+const RETORNOS = 3
+const JANELA_RETORNOS = 600_000
+const SAIDA = 5_000
+const TEXTO: Record<Categoria, string> = {
+  pessoa: 'Pessoa detectada',
+  animal: 'Animal detectado',
+  veiculo: 'Veículo detectado'
+}
 import type { CameraSalva, QuadroCamera } from '../shared/cameras'
 
 type Dependencias = {
   listar: () => CameraSalva[]
   quadro: (id: string) => QuadroCamera | null
-  analisar: (jpeg: string, confianca: number) => Promise<PessoaDetectada[]>
+  analisar: (jpeg: string, confianca: number) => Promise<Deteccao[]>
   evento: (e: EventoVigilancia, jpeg?: string) => void
   agora?: () => number
 }
@@ -23,7 +43,12 @@ export class VigiaMotor {
   private indice = 0
   private ajustes: AjustesVigilancia | null = null
   private saude = new Map<string, SaudeCamera>()
-  private visitas = new Map<string, { desde: number; ultima: number; leituras: number }>()
+  private visitas = new Map<
+    string,
+    { desde: number; ultima: number; leituras: number; contada: boolean; parado: boolean }
+  >()
+  /** Início das visitas confirmadas de pessoa por área, para contar idas e vindas. */
+  private retornos = new Map<string, number[]>()
   private avisados = new Map<string, number>()
   private offline = new Set<string>()
   constructor(private dep: Dependencias) {}
@@ -49,6 +74,7 @@ export class VigiaMotor {
     this.ativo = false
     this.saude.clear()
     this.visitas.clear()
+    this.retornos.clear()
     this.avisados.clear()
     this.offline.clear()
   }
@@ -70,6 +96,13 @@ export class VigiaMotor {
       jpeg
     )
   }
+  /** Respeita o intervalo entre avisos da mesma chave e já marca o aviso. */
+  private podeAvisar(chave: string, ajustes: AjustesVigilancia): boolean {
+    if (this.agora() - (this.avisados.get(chave) ?? -Infinity) < ajustes.intervalo * 1000)
+      return false
+    this.avisados.set(chave, this.agora())
+    return true
+  }
   async tique(): Promise<void> {
     if (!this.ativo || !this.ajustes) return
     const agora = this.agora(),
@@ -87,7 +120,8 @@ export class VigiaMotor {
           this.offline.add(c.cameraId)
           this.emitir(c.cameraId, 'offline', s.erro)
         }
-        for (const z of c.zonas) this.visitas.delete(c.cameraId + ':' + z.id)
+        for (const chave of [...this.visitas.keys()])
+          if (chave.startsWith(c.cameraId + ':')) this.visitas.delete(chave)
       } else if (this.offline.delete(c.cameraId)) {
         s.erro = ''
         this.emitir(c.cameraId, 'recuperada', 'A câmera voltou a transmitir.')
@@ -115,47 +149,70 @@ export class VigiaMotor {
       return
     this.ocupado = true
     try {
-      const pessoas = await this.dep.analisar(q.jpeg, ajustes.confianca)
+      const deteccoes = await this.dep.analisar(q.jpeg, ajustes.confianca)
       if (ciclo !== this.geracao || !this.ativo) return
       if (this.agora() - q.momento > 15000) {
         s.erro = 'Análise atrasada; resultado descartado.'
         return
       }
       s.ultimaAnalise = q.momento
-      s.pessoas = pessoas.length
+      s.pessoas = deteccoes.filter((d) => d.categoria === 'pessoa').length
       s.erro = ''
-      for (const z of c.zonas) {
-        const chave = c.cameraId + ':' + z.id
-        const dentro = pessoas.some(
-          (p) =>
-            p.score >= ajustes.confianca &&
-            pontoNaZona({ x: (p.box.xmin + p.box.xmax) / 2, y: p.box.ymax }, z.pontos)
-        )
-        if (!dentro) {
-          this.visitas.delete(chave)
-          continue
-        }
-        let v = this.visitas.get(chave)
-        if (!v || q.momento - v.ultima > 15000) {
-          v = { desde: q.momento, ultima: q.momento, leituras: 0 }
-          this.visitas.set(chave, v)
-        }
-        v.ultima = q.momento
-        v.leituras++
-        if (
-          v.leituras >= 2 &&
-          q.momento - v.desde >= ajustes.permanencia * 1000 &&
-          this.agora() - (this.avisados.get(chave) ?? -Infinity) >= ajustes.intervalo * 1000
-        ) {
-          this.avisados.set(chave, this.agora())
-          this.emitir(
-            c.cameraId,
-            'pessoa',
-            `Pessoa detectada na área ${z.nome}. Verifique a imagem.`,
-            q.jpeg
+      for (const z of c.zonas)
+        for (const categoria of ajustes.alvos) {
+          const chave = `${c.cameraId}:${z.id}:${categoria}`
+          // O ponto que conta é o pé (base da caixa): a cabeça pode cruzar a área sem entrar nela.
+          const dentro = deteccoes.some(
+            (d) =>
+              d.categoria === categoria &&
+              d.score >= ajustes.confianca &&
+              pontoNaZona({ x: (d.box.xmin + d.box.xmax) / 2, y: d.box.ymax }, z.pontos)
           )
+          let v = this.visitas.get(chave)
+          if (!dentro) {
+            if (v && q.momento - v.ultima > SAIDA) this.visitas.delete(chave)
+            continue
+          }
+          if (!v || q.momento - v.ultima > SAIDA) {
+            v = { desde: q.momento, ultima: q.momento, leituras: 0, contada: false, parado: false }
+            this.visitas.set(chave, v)
+          }
+          v.ultima = q.momento
+          v.leituras++
+          if (v.leituras < 2 || q.momento - v.desde < ajustes.permanencia * 1000) continue
+          if (this.podeAvisar(chave, ajustes))
+            this.emitir(
+              c.cameraId,
+              categoria,
+              `${TEXTO[categoria]} na área ${z.nome}. Verifique a imagem.`,
+              q.jpeg
+            )
+          if (categoria !== 'pessoa') continue
+          if (!v.contada) {
+            v.contada = true
+            const lista = (this.retornos.get(chave) ?? []).filter(
+              (t) => q.momento - t <= JANELA_RETORNOS
+            )
+            lista.push(v.desde)
+            this.retornos.set(chave, lista)
+            if (lista.length >= RETORNOS && this.podeAvisar('retorno:' + chave, ajustes))
+              this.emitir(
+                c.cameraId,
+                'suspeito',
+                `${NOME_CATEGORIA.pessoa} voltou ${lista.length} vezes à área ${z.nome} em 10 min. Movimentação para revisar.`,
+                q.jpeg
+              )
+          }
+          if (!v.parado && q.momento - v.desde >= PARADO) {
+            v.parado = true
+            this.emitir(
+              c.cameraId,
+              'suspeito',
+              `${NOME_CATEGORIA.pessoa} permanece há ${Math.round((q.momento - v.desde) / 1000)} s na área ${z.nome}. Movimentação para revisar.`,
+              q.jpeg
+            )
+          }
         }
-      }
     } catch {
       if (ciclo !== this.geracao) return
       s.erro = 'Análise indisponível. Tentando novamente.'

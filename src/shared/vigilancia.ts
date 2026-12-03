@@ -1,16 +1,41 @@
 export type Ponto = { x: number; y: number }
 export type Zona = { id: string; nome: string; pontos: Ponto[] }
 export type ProtecaoCamera = { cameraId: string; zonas: Zona[] }
+/** O que o detector separa. Cada rótulo COCO que interessa cai numa destas. */
+export type Categoria = 'pessoa' | 'animal' | 'veiculo'
+export const CATEGORIA_DO_ROTULO: Record<string, Categoria> = {
+  person: 'pessoa',
+  cat: 'animal',
+  dog: 'animal',
+  bird: 'animal',
+  horse: 'animal',
+  sheep: 'animal',
+  cow: 'animal',
+  car: 'veiculo',
+  motorcycle: 'veiculo',
+  bus: 'veiculo',
+  truck: 'veiculo',
+  bicycle: 'veiculo'
+}
+export const NOME_CATEGORIA: Record<Categoria, string> = {
+  pessoa: 'Pessoa',
+  animal: 'Animal',
+  veiculo: 'Veículo'
+}
 export type AjustesVigilancia = {
   cameras: ProtecaoCamera[]
   permanencia: number
   intervalo: number
   confianca: number
+  /** Categorias que geram alerta. Animal fica fora por padrão: o pet de casa não é intruso. */
+  alvos: Categoria[]
   guardarImagem: boolean
   retencaoDias: number
   agenda: { ativa: boolean; inicio: string; fim: string; dias: number[] }
 }
-export type PessoaDetectada = {
+export type Deteccao = {
+  label: string
+  categoria: Categoria
   score: number
   box: { xmin: number; ymin: number; xmax: number; ymax: number }
 }
@@ -19,7 +44,8 @@ export type EventoVigilancia = {
   momento: number
   cameraId: string
   camera: string
-  tipo: 'pessoa' | 'offline' | 'recuperada' | 'sistema'
+  /** 'suspeito' = movimentação para revisar (permanência longa ou idas e vindas). */
+  tipo: Categoria | 'suspeito' | 'offline' | 'recuperada' | 'sistema'
   texto: string
   imagem?: string
   entrega: 'pendente' | 'enviado' | 'falhou' | 'desativado'
@@ -38,6 +64,7 @@ export const PADRAO_VIGILANCIA: AjustesVigilancia = {
   permanencia: 3,
   intervalo: 120,
   confianca: 0.65,
+  alvos: ['pessoa', 'veiculo'],
   guardarImagem: false,
   retencaoDias: 7,
   agenda: { ativa: false, inicio: '22:00', fim: '06:00', dias: [0, 1, 2, 3, 4, 5, 6] }
@@ -85,9 +112,18 @@ export function horarioAtivo(agenda: AjustesVigilancia['agenda'], data = new Dat
     (minuto < fim && agenda.dias.includes((data.getDay() + 6) % 7))
   )
 }
-export function validarAjustes(valor: AjustesVigilancia): AjustesVigilancia {
+export function validarAjustes(entrada: AjustesVigilancia): AjustesVigilancia {
+  // Configuração salva antes de existir `alvos` continua valendo, com o padrão.
+  const valor = entrada && { ...entrada, alvos: entrada.alvos ?? PADRAO_VIGILANCIA.alvos }
   if (!valor || !Array.isArray(valor.cameras) || valor.cameras.length > 12)
     throw new Error('Configuração de câmeras inválida.')
+  if (
+    !Array.isArray(valor.alvos) ||
+    !valor.alvos.length ||
+    valor.alvos.some((a) => !(a in NOME_CATEGORIA)) ||
+    new Set(valor.alvos).size !== valor.alvos.length
+  )
+    throw new Error('Escolha ao menos um tipo de detecção para alertar.')
   if (typeof valor.guardarImagem !== 'boolean')
     throw new Error('Escolha se deseja guardar imagens.')
   for (const [campo, min, max] of [

@@ -29,7 +29,6 @@ type Config = {
   nuvemUrl: string
   nuvemChave: string
   /** Conta de serviço do Firebase (JSON) para os alertas do app Android. */
-  fcmConta: string
   atalho: string
   tetoDiario: number
   limiarRisco: number
@@ -74,7 +73,6 @@ const PADRAO: Config = {
   estoqueToken: import.meta.env.MAIN_VITE_ESTOQUE_TOKEN ?? '',
   nuvemUrl: import.meta.env.MAIN_VITE_NUVEM_URL ?? '',
   nuvemChave: import.meta.env.MAIN_VITE_NUVEM_CHAVE ?? '',
-  fcmConta: import.meta.env.MAIN_VITE_FCM_CONTA ?? '',
   atalho: 'Control+Space',
   tetoDiario: Number(import.meta.env.MAIN_VITE_TETO_DIARIO ?? 45),
   limiarRisco: 3,
@@ -148,13 +146,7 @@ const PADRAO: Config = {
  * devolve vazio, que faz a tela de primeira execução abrir sozinha. É o
  * comportamento certo, mas é surpresa se ninguém avisou.
  */
-const SECRETAS = new Set<keyof Config>([
-  'llmChave',
-  'tavilyChave',
-  'estoqueToken',
-  'nuvemChave',
-  'fcmConta'
-])
+const SECRETAS = new Set<keyof Config>(['llmChave', 'tavilyChave', 'estoqueToken', 'nuvemChave'])
 
 function cifrar(valor: string): string {
   if (!valor || !disponivel()) return valor

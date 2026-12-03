@@ -5,14 +5,13 @@ import {
   Cadeado,
   Camera,
   Escudo,
-  Grade,
+  PainelLateral,
   Mudo,
   Prompt,
-  Pulso,
   Seta,
   Som
 } from './icones'
-import { NomeMarca, SLOGAN, Simbolo } from './Marca'
+import { NomeMarca, Orbe, SLOGAN, Simbolo, type EstadoIris } from './Marca'
 import { NOME_PAPEL, iniciais } from './acessoUtil'
 
 export type Destino = 'assistente' | 'seguranca' | 'porta' | 'ajustes'
@@ -24,6 +23,7 @@ export default function Shell({
   voz,
   alternarVoz,
   pensando,
+  ouvindo = false,
   estado,
   rostos,
   desconhecidos,
@@ -37,6 +37,8 @@ export default function Shell({
   voz: boolean
   alternarVoz: () => void
   pensando: boolean
+  /** Microfone aberto ou transcrevendo um comando de voz. */
+  ouvindo?: boolean
   estado: Awaited<ReturnType<typeof window.api.estado>> | null
   rostos: number
   desconhecidos: number
@@ -46,6 +48,8 @@ export default function Shell({
   aoBloquear: () => void
 }): JSX.Element {
   const [agora, setAgora] = useState(() => new Date())
+  // Sempre abre recolhida (só ícones); o botão do topo abre e fecha. Não persiste: pedido do usuário.
+  const [menuAberto, setMenuAberto] = useState(false)
   useEffect(() => {
     const id = window.setInterval(() => setAgora(new Date()), 1000)
     return () => window.clearInterval(id)
@@ -80,7 +84,7 @@ export default function Shell({
         </span>
       </header>
       <div className="app-body">
-        <aside className="sidebar">
+        <aside id="navegacao-lateral" className={`sidebar ${menuAberto ? '' : 'is-recolhida'}`}>
           <div className="brand-lockup">
             <div className="brand-emblem">
               <Simbolo width={34} height={26} />
@@ -173,7 +177,16 @@ export default function Shell({
         <div className="workspace">
           <div className="workspace-bar">
             <div className="workspace-breadcrumb">
-              <Grade width={15} height={15} />
+              <button
+                className="menu-alternar"
+                onClick={() => setMenuAberto((a) => !a)}
+                aria-expanded={menuAberto}
+                aria-controls="navegacao-lateral"
+                aria-label={menuAberto ? 'Recolher menu' : 'Abrir menu'}
+                title={menuAberto ? 'Recolher menu' : 'Abrir menu'}
+              >
+                <PainelLateral width={16} height={16} />
+              </button>
               <span>I.R.I.S</span>
               <Seta width={12} height={12} />
               <strong>
@@ -184,13 +197,13 @@ export default function Shell({
             </div>
             <div className="workspace-tools">
               {capturando && <span className="capture-label">Capturando tela</span>}
-              <span className={`engine-state ${pensando ? 'is-thinking' : ''}`}>
+              <span className={`engine-state ${pensando || ouvindo ? 'is-thinking' : ''}`}>
                 {pensando ? (
                   <Arco width={12} height={12} className="arco" />
                 ) : (
                   <span className="status-dot" />
                 )}
-                {pensando ? 'Processando' : 'Em espera'}
+                {pensando ? 'Processando' : ouvindo ? 'Ouvindo' : 'Em espera'}
               </span>
               <button
                 className="icon-button"
@@ -226,50 +239,32 @@ export default function Shell({
   )
 }
 
-export function BoasVindas({
-  aoComando,
-  aoSeguranca
-}: {
-  aoComando: (texto: string) => void
-  aoSeguranca: () => void
-}): JSX.Element {
+const ROTULO_ESTADO: Record<EstadoIris, string> = {
+  espera: 'Em espera',
+  ouvindo: 'Ouvindo',
+  pensando: 'Processando'
+}
+
+function saudacao(hora: number): string {
+  if (hora < 5) return 'Boa madrugada'
+  if (hora < 12) return 'Bom dia'
+  if (hora < 18) return 'Boa tarde'
+  return 'Boa noite'
+}
+
+/** A abertura: o orbe vivo e a saudação. Os dados abrem em janelas (Janelas.tsx). */
+export function BoasVindas({ estado, nome }: { estado: EstadoIris; nome?: string }): JSX.Element {
   return (
     <div className="welcome">
-      <div className="welcome-mark">
-        <Simbolo width={56} height={42} />
-      </div>
-      <span className="eyebrow">
-        <NomeMarca /> · Consultas e comandos
+      <h1 className="sr-only">Assistente</h1>
+      <Orbe estado={estado} />
+      <span className="welcome-estado" aria-live="polite">
+        {ROTULO_ESTADO[estado]}
       </span>
-      <h1>Assistente</h1>
-      <p>Consulte o computador, execute comandos e acompanhe suas câmeras.</p>
-      <div className="welcome-shortcuts-title">
-        <h2>Acesso rápido</h2>
-        <span>Selecione uma ação</span>
-      </div>
-      <div className="welcome-actions">
-        <button onClick={aoSeguranca}>
-          <Escudo width={23} height={23} />
-          <strong>Monitorar câmeras</strong>
-          <span>Ver imagens e eventos</span>
-          <Seta />
-        </button>
-        <button onClick={() => aoComando('Como está o meu computador agora?')}>
-          <Pulso width={23} height={23} />
-          <strong>Estado do computador</strong>
-          <span>Consultar uso e desempenho</span>
-          <Seta />
-        </button>
-        <button onClick={() => aoComando('O que você pode fazer por mim?')}>
-          <Prompt width={23} height={23} />
-          <strong>Recursos disponíveis</strong>
-          <span>Consultar funções e comandos</span>
-          <Seta />
-        </button>
-      </div>
-      <div className="welcome-note">
-        <span className="status-dot" /> Ações sensíveis passam pela avaliação de risco.
-      </div>
+      <p className="welcome-saudacao">
+        {saudacao(new Date().getHours())}
+        {nome ? `, ${nome.split(' ')[0]}` : ''}.
+      </p>
     </div>
   )
 }

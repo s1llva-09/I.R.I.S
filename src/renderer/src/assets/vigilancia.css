@@ -365,3 +365,248 @@
   background: rgb(53 224 242 / 0.08);
   color: var(--color-tinta);
 }
+
+/* Painel de regras: o que observar (cartões), regras (linhas), horário */
+.vigia-secao {
+  margin: 26px 0 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-info);
+}
+.vigia-alvos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.vigia-alvo {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  padding: 14px 16px 15px;
+  border: 1px solid var(--color-fio);
+  border-radius: 14px;
+  background: rgb(8 21 33 / 0.6);
+  color: var(--color-tinta-3);
+  text-align: left;
+  transition:
+    border-color 160ms,
+    background 160ms,
+    color 160ms,
+    box-shadow 160ms;
+}
+.vigia-alvo svg {
+  margin-bottom: 6px;
+}
+.vigia-alvo strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-tinta-2);
+}
+.vigia-alvo small {
+  font-size: 11.5px;
+}
+/* O ponto no canto diz ligado/desligado sem depender só da cor do cartão. */
+.vigia-alvo::after {
+  content: '';
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--color-fio-forte);
+  border-radius: 50%;
+}
+.vigia-alvo:hover:not([aria-disabled='true']) {
+  border-color: var(--color-fio-forte);
+}
+.vigia-alvo[aria-pressed='true'] {
+  border-color: rgb(53 224 242 / 0.5);
+  background: linear-gradient(180deg, rgb(53 224 242 / 0.1), rgb(53 224 242 / 0.02));
+  color: var(--color-sinal);
+  box-shadow: 0 10px 28px -18px rgb(53 224 242 / 0.8);
+}
+.vigia-alvo[aria-pressed='true'] strong {
+  color: var(--color-tinta);
+}
+.vigia-alvo[aria-pressed='true'] small {
+  color: var(--color-tinta-2);
+}
+.vigia-alvo[aria-pressed='true']::after {
+  border-color: var(--color-sinal);
+  background: var(--color-sinal);
+  box-shadow: 0 0 10px var(--color-sinal);
+}
+.vigia-alvo[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+.vigia-regras {
+  border: 1px solid var(--color-fio);
+  border-radius: 14px;
+  background: rgb(8 21 33 / 0.45);
+}
+.vigia-regra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-fio);
+}
+.vigia-regra:first-child {
+  border-top: 0;
+}
+.vigia-regra strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-tinta);
+}
+.vigia-regra small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: var(--color-tinta-3);
+}
+.vigia-segmento {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 3px;
+  border: 1px solid var(--color-fio);
+  border-radius: 10px;
+  background: var(--color-sulco);
+}
+.vigia-segmento button {
+  padding: 5px 11px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--color-tinta-3);
+  white-space: nowrap;
+  transition:
+    background 140ms,
+    color 140ms;
+}
+.vigia-segmento button:hover {
+  color: var(--color-tinta);
+}
+.vigia-segmento button[aria-checked='true'] {
+  background: var(--color-sinal);
+  color: var(--color-sobre-sinal);
+  font-weight: 600;
+}
+.vigia-chave {
+  position: relative;
+  flex-shrink: 0;
+  width: 38px;
+  height: 22px;
+  appearance: none;
+  border-radius: 11px;
+  background: var(--color-fio-forte);
+  cursor: pointer;
+  transition: background 160ms;
+}
+.vigia-chave::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-tinta);
+  transition: transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.vigia-chave:checked {
+  background: var(--color-sinal);
+}
+.vigia-chave:checked::before {
+  transform: translateX(16px);
+  background: var(--color-sobre-sinal);
+}
+.vigia-agenda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 4px 16px 14px;
+}
+.vigia-agenda label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-tinta-3);
+}
+.vigia-agenda input[type='time'] {
+  padding: 5px 8px;
+  border: 1px solid var(--color-fio);
+  border-radius: 8px;
+  background: var(--color-sulco);
+  color: var(--color-tinta);
+  font: inherit;
+  font-family: var(--font-mono);
+}
+.vigia-dias {
+  display: flex;
+  gap: 4px;
+}
+.vigia-dias button {
+  min-width: 38px;
+  padding: 5px 0;
+  border: 1px solid var(--color-fio);
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--color-tinta-3);
+}
+.vigia-dias button[aria-pressed='true'] {
+  border-color: rgb(53 224 242 / 0.5);
+  background: rgb(53 224 242 / 0.12);
+  color: var(--color-tinta);
+}
+.vigia-agenda small {
+  flex-basis: 100%;
+  font-size: 11.5px;
+  color: var(--color-tinta-3);
+}
+.vigia-fieldset:disabled :is(.vigia-alvos, .vigia-regras) {
+  opacity: 0.5;
+}
+@media (max-width: 760px) {
+  .vigia-alvos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vigia-regra {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+.vigia-tipo {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--color-fio-forte);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-tinta-2);
+  vertical-align: 1px;
+}
+.vigia-tipo-pessoa,
+.vigia-tipo-veiculo {
+  border-color: rgb(53 224 242 / 0.4);
+  color: var(--color-info);
+}
+.vigia-tipo-suspeito {
+  border-color: rgb(242 196 109 / 0.5);
+  color: var(--color-atencao);
+}
+.vigia-tipo-offline {
+  border-color: rgb(255 139 152 / 0.45);
+  color: var(--color-perigo);
+}

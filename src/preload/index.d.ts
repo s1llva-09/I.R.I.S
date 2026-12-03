@@ -17,6 +17,14 @@ declare global {
       falar: (texto: string) => void
       pararFala: () => void
       mudo: (mudo: boolean) => void
+      ouvir: (audio: Float32Array) => Promise<string>
+      ouvidoFrio: () => Promise<boolean>
+      dia: () => Promise<{
+        cpu: number
+        memoria: number
+        disco: number
+        tarefas: { descricao: string; status: string }[]
+      }>
       presenca: (
         leitura: { rostos: number; desconhecidos: number; conhecidos: string[] },
         miniatura?: string,

@@ -31,6 +31,66 @@ export function parar(): void {
   window.api.pararFala()
 }
 
+/** Volume (RMS) acima do qual conta como fala. Microfone baixo: diminua; ruidoso: aumente. */
+const LIMIAR_VOZ = 0.02
+
+/**
+ * Comando de voz: grava até ~1,4 s de silêncio depois da fala (ou até `sinal`
+ * abortar, que é o clique de "terminei"), e devolve mono 16 kHz — o formato do
+ * Whisper. Vazio se ninguém falou.
+ */
+export async function gravar(sinal: AbortSignal): Promise<Float32Array> {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true }
+  })
+  const gravador = new MediaRecorder(stream)
+  const pedacos: Blob[] = []
+  gravador.ondataavailable = (e) => pedacos.push(e.data)
+  const parou = new Promise<void>((r) => (gravador.onstop = () => r()))
+  const ctx = new AudioContext()
+  const analisador = ctx.createAnalyser()
+  ctx.createMediaStreamSource(stream).connect(analisador)
+  const amostra = new Float32Array(analisador.fftSize)
+  gravador.start()
+
+  const inicio = performance.now()
+  let ultimaVoz = inicio
+  let falou = false
+  await new Promise<void>((pronto) => {
+    const tique = setInterval(() => {
+      analisador.getFloatTimeDomainData(amostra)
+      const rms = Math.sqrt(amostra.reduce((s, v) => s + v * v, 0) / amostra.length)
+      const agora = performance.now()
+      if (rms > LIMIAR_VOZ) {
+        falou = true
+        ultimaVoz = agora
+      }
+      const acabou =
+        sinal.aborted ||
+        (falou && agora - ultimaVoz > 1400) ||
+        (!falou && agora - inicio > 6000) ||
+        agora - inicio > 20000
+      if (acabou) {
+        clearInterval(tique)
+        pronto()
+      }
+    }, 100)
+  })
+  gravador.stop()
+  stream.getTracks().forEach((t) => t.stop())
+  void ctx.close()
+  await parou
+  if (!falou) return new Float32Array()
+
+  const decodificador = new AudioContext({ sampleRate: 16000 })
+  try {
+    const audio = await decodificador.decodeAudioData(await new Blob(pedacos).arrayBuffer())
+    return audio.getChannelData(0)
+  } finally {
+    void decodificador.close()
+  }
+}
+
 /**
  * Acumula os pedaços do stream e libera só frases completas.
  * Sem isso você ouviria "o que", "está ocu", "pando" — o TTS não

@@ -116,24 +116,27 @@ checar('abrir_app fica de fora mesmo sendo nível 1', () => {
 console.log('\n3. risco — a origem gatilho endurece a decisão')
 // ---------------------------------------------------------------
 
-checar('leitura limpa passa; a mesma leitura contaminada trava', () => {
-  const limpo = avaliar({
-    ferramenta: 'listar_pasta',
-    args: '{"pasta":"downloads"}',
-    contaminado: false,
-    origem: 'gatilho'
-  })
-  assert.equal(limpo.confirma, false, 'gatilho não deveria travar pra listar uma pasta')
+checar('ação limpa passa; a mesma ação contaminada trava', () => {
+  // abrir_app: nível 1 que AGE. Argumento inédito pra o histórico do banco
+  // real não dar desconto e mudar a conta.
+  const args = '{"app":"teste-gatilho-inexistente"}'
+  const limpo = avaliar({ ferramenta: 'abrir_app', args, contaminado: false, origem: 'gatilho' })
+  assert.equal(limpo.confirma, false, 'gatilho limpo de nível 1 não deveria travar')
 
-  const sujo = avaliar({
+  const sujo = avaliar({ ferramenta: 'abrir_app', args, contaminado: true, origem: 'gatilho' })
+  // É o caso que o +2 existe pra pegar: interativo isso viraria um modal
+  // que você lê; no gatilho não há modal, então tem que morrer aqui.
+  assert.equal(sujo.confirma, true, 'gatilho contaminado tem que parar')
+
+  // Leitura pura é SEM_EFEITO (risco.ts, fila 2.4): ler de novo não é ação,
+  // então a contaminação não sobe — senão toda tarefa de pesquisa morria.
+  const leitura = avaliar({
     ferramenta: 'listar_pasta',
     args: '{"pasta":"downloads"}',
     contaminado: true,
     origem: 'gatilho'
   })
-  // É o caso que o +2 existe pra pegar: interativo isso viraria um modal
-  // que você lê; no gatilho não há modal, então tem que morrer aqui.
-  assert.equal(sujo.confirma, true, 'gatilho contaminado tem que parar')
+  assert.equal(leitura.confirma, false, 'releitura contaminada não é ação')
 })
 
 checar('gatilho é mais duro que o mesmo pedido vindo de você', () => {

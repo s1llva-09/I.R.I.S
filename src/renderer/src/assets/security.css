@@ -284,56 +284,10 @@
   font-size: 12px;
   line-height: 1.7;
 }
-.security-phone-guide {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  padding: 0 20px 20px;
-}
-.security-phone-guide > div {
-  padding: 18px;
-  border: 1px solid #35e0f221;
-  border-radius: 10px;
-  background: var(--color-chapa);
-}
-.security-guide-number {
-  color: #35e0f2;
-  font: 11px/1.5 var(--font-sans);
-}
-.security-phone-guide h3 {
-  margin: 10px 0;
-  font-size: 12px;
-  font-weight: 550;
-  color: #d5e6ef;
-}
-.security-phone-guide p {
-  font-size: 11px;
-  line-height: 1.8;
-  color: #94b1c6;
-}
-.security-phone-guide a {
-  display: inline-block;
-  margin-top: 14px;
-  color: #35e0f2;
-  font-size: 11px;
-}
-.security-phone-guide .security-text-button {
-  font-size: 11px;
-}
 .security-qr .security-button {
   margin: 10px 0;
 }
-@media (max-width: 1100px) {
-  .security-phone-guide {
-    grid-template-columns: 1fr;
-  }
-  .security-phone-guide > div {
-    padding: 15px;
-  }
-  .security-phone-guide p {
-    max-width: 80ch;
-  }
-}
+
 .security-camera-feed {
   padding: 0 10px;
   flex: 1;
@@ -1235,15 +1189,6 @@
   color: var(--color-tinta-3);
   font-size: 12px;
 }
-.security-phone-guide a {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.security-phone-guide a svg {
-  width: 13px;
-  height: 13px;
-}
 
 /* ---- Visão geral (ResumoSeguranca.tsx) ---- */
 .resumo-seguranca {
@@ -1339,4 +1284,269 @@
 .resumo-bloco {
   animation: entrar 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+/* ============================================================
+   Camada "tech": leitura de instrumento (números mono, sobretítulo
+   em maiúsculas espaçadas, brilho ciano no que está vivo/ativo).
+   ============================================================ */
+.security-eyebrow {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  font-size: 10px;
+}
+.security-metric > strong,
+.security-analysis-details strong {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+/* Maiúsculas espaçadas só no sobretítulo e na barra do topo (DESIGN.md:
+   não transformar a interface toda em rótulos em caixa alta). */
+.security-section-nav button {
+  font-size: 12.5px;
+}
+.security-section-nav button.ativa {
+  box-shadow:
+    0 0 0 1px var(--color-sinal),
+    0 8px 22px -10px rgb(53 224 242 / 0.75);
+}
+.security-button-primary {
+  box-shadow: 0 8px 22px -12px rgb(53 224 242 / 0.85);
+}
+/* Principal indisponível: superfície neutra e legível, não um ciano esmaecido
+   com brilho, que parecia botão quebrado. */
+.security-button-primary:disabled {
+  opacity: 1;
+  color: var(--color-tinta-3);
+  background: var(--color-sulco);
+  border-color: var(--color-fio);
+  box-shadow: none;
+}
+.security-badge-cyan {
+  box-shadow: 0 0 16px -5px rgb(53 224 242 / 0.5);
+}
+.security-badge-cyan i {
+  box-shadow: 0 0 8px var(--color-sinal);
+}
+/* Cantoneira fina só nos cartões-resumo: moldura de painel técnico, sem poluir. */
+.resumo-bloco::after {
+  content: '';
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  width: 14px;
+  height: 14px;
+  border-right: 1px solid rgb(53 224 242 / 0.22);
+  border-bottom: 1px solid rgb(53 224 242 / 0.22);
+  pointer-events: none;
+}
+
+/* Diagnóstico e privacidade: leituras de instrumento + linha do tempo */
+.diag-topo,
+.diag-historico-topo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.diag-topo h2 {
+  flex: 1;
+  margin: 0;
+}
+.diag-leituras {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0 10px;
+}
+.diag-leitura {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-fio);
+  border-radius: 12px;
+  background: rgb(8 21 33 / 0.55);
+}
+.diag-leitura small {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-info);
+}
+.diag-leitura strong {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-tinta);
+}
+/* Ponto de estado: cor + posição, sem depender só da cor do texto. */
+.diag-leitura::after {
+  content: '';
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-fio-forte);
+}
+.diag-leitura.tom-ok::after {
+  background: var(--color-ok);
+  box-shadow: 0 0 8px var(--color-ok);
+}
+.diag-leitura.tom-atencao::after {
+  background: var(--color-atencao);
+}
+.diag-leitura.tom-perigo::after {
+  background: var(--color-perigo);
+}
+.diag-leitura.tom-perigo strong {
+  color: var(--color-perigo);
+}
+.diag-aviso {
+  margin: 0 0 6px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--color-atencao);
+  background: rgb(242 196 109 / 0.06);
+  font-size: 12.5px;
+  color: var(--color-tinta-2);
+}
+.diag-historico-topo {
+  margin: 22px 0 8px;
+}
+.diag-historico-topo h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+}
+.diag-historico-topo h3 small {
+  font-weight: 400;
+  font-size: 11.5px;
+  color: var(--color-tinta-3);
+}
+.diag-chave {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-tinta-2);
+}
+.diag-link {
+  font-size: 12px;
+  color: var(--color-tinta-3);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.diag-link:hover:not(:disabled) {
+  color: var(--color-perigo);
+}
+.diag-linha-tempo {
+  max-height: 320px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.diag-linha-tempo li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0 8px 22px;
+  font-size: 12.5px;
+  color: var(--color-tinta-2);
+}
+/* O fio vertical e o ponto de cada evento. */
+.diag-linha-tempo li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--color-fio);
+}
+.diag-linha-tempo li::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: calc(50% - 3.5px);
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--color-sinal);
+  border-radius: 50%;
+  background: var(--color-fundo);
+}
+.diag-linha-tempo time {
+  flex-shrink: 0;
+  min-width: 112px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-info);
+}
+.diag-linha-tempo span {
+  flex: 1;
+}
+.diag-linha-tempo b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--color-tinta-3);
+}
+.diag-linha-tempo img {
+  width: 56px;
+  height: 42px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.diag-linha-tempo .diag-vazio::after,
+.diag-linha-tempo .diag-vazio::before {
+  display: none;
+}
+.diag-linha-tempo .diag-vazio {
+  padding-left: 0;
+  color: var(--color-tinta-3);
+}
+@media (max-width: 760px) {
+  .diag-leituras {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .diag-historico-topo {
+    flex-wrap: wrap;
+  }
+}
+
+/* Guia de conexão do celular: recolhido, uma linha por caminho */
+.security-guia {
+  margin: 0 20px 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-fio);
+  border-radius: 12px;
+  background: rgb(8 21 33 / 0.45);
+}
+.security-guia summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--color-tinta-2);
+}
+.security-guia ul {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 2px;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--color-tinta-3);
+}
+.security-guia strong {
+  font-weight: 500;
+  color: var(--color-tinta);
+}
+.security-guia a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-sinal);
 }

@@ -1,0 +1,171 @@
+{
+  "momento": "2026-12-03T03:07:07.331Z",
+  "limiar": 0.5,
+  "rodadas": 5,
+  "modelos": [
+    {
+      "id": "Xenova/yolos-tiny",
+      "nome": "YOLOS tiny (atual)",
+      "imagens": [
+        {
+          "arquivo": "bus.jpg",
+          "gabarito": {
+            "person": 4,
+            "bus": 1
+          },
+          "contagem": {
+            "person": 4,
+            "bus": 1
+          },
+          "deteccoes": [
+            {
+              "label": "person",
+              "score": 0.95
+            },
+            {
+              "label": "person",
+              "score": 0.999
+            },
+            {
+              "label": "person",
+              "score": 0.998
+            },
+            {
+              "label": "bus",
+              "score": 0.999
+            },
+            {
+              "label": "person",
+              "score": 0.996
+            }
+          ]
+        },
+        {
+          "arquivo": "zidane.jpg",
+          "gabarito": {
+            "person": 2
+          },
+          "contagem": {
+            "person": 3
+          },
+          "deteccoes": [
+            {
+              "label": "person",
+              "score": 0.994
+            },
+            {
+              "label": "person",
+              "score": 0.888
+            },
+            {
+              "label": "person",
+              "score": 0.563
+            }
+          ]
+        },
+        {
+          "arquivo": "gatos.jpg",
+          "gabarito": {
+            "cat": 2
+          },
+          "contagem": {
+            "cat": 2
+          },
+          "deteccoes": [
+            {
+              "label": "cat",
+              "score": 0.948
+            },
+            {
+              "label": "cat",
+              "score": 0.936
+            }
+          ]
+        },
+        {
+          "arquivo": "vazio.jpg",
+          "gabarito": {},
+          "contagem": {},
+          "deteccoes": []
+        }
+      ],
+      "dtype": "q8",
+      "carregarMs": 681,
+      "recall": 1,
+      "acertos": "9/9",
+      "falsosPositivos": 1,
+      "latenciaMedianaMs": 2577
+    },
+    {
+      "id": "onnx-community/yolov10n",
+      "nome": "YOLOv10n",
+      "imagens": [],
+      "erroDtype": "Unsupported model type: yolov10",
+      "erro": "Unsupported model type: yolov10"
+    },
+    {
+      "id": "onnx-community/dfine_n_coco-ONNX",
+      "nome": "D-FINE nano",
+      "imagens": [
+        {
+          "arquivo": "bus.jpg",
+          "gabarito": {
+            "person": 4,
+            "bus": 1
+          },
+          "contagem": {
+            "person": 1
+          },
+          "deteccoes": [
+            {
+              "label": "person",
+              "score": 0.531
+            }
+          ]
+        },
+        {
+          "arquivo": "zidane.jpg",
+          "gabarito": {
+            "person": 2
+          },
+          "contagem": {
+            "person": 1
+          },
+          "deteccoes": [
+            {
+              "label": "person",
+              "score": 0.537
+            }
+          ]
+        },
+        {
+          "arquivo": "gatos.jpg",
+          "gabarito": {
+            "cat": 2
+          },
+          "contagem": {
+            "cat": 1
+          },
+          "deteccoes": [
+            {
+              "label": "cat",
+              "score": 0.534
+            }
+          ]
+        },
+        {
+          "arquivo": "vazio.jpg",
+          "gabarito": {},
+          "contagem": {},
+          "deteccoes": []
+        }
+      ],
+      "dtype": "q8",
+      "carregarMs": 4986,
+      "recall": 0.333,
+      "acertos": "3/9",
+      "falsosPositivos": 0,
+      "latenciaMedianaMs": 142
+    }
+  ]
+}

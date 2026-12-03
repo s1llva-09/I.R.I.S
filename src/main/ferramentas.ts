@@ -21,8 +21,12 @@ import {
   listarMemorias,
   listarPreferencias,
   listarTarefas,
-  usoHoje
+  usoHoje,
+  lerConfig,
+  listarEventosPerimetro
 } from './banco'
+import { camerasEmPrivacidade, camerasVisiveis } from './grupos'
+import type { CameraSalva } from '../shared/cameras'
 import { lembrar } from './memoria'
 import { pontuarRisco } from './confianca'
 import { gravar, ler } from './config'
@@ -40,7 +44,7 @@ import { MODOS, buscarModo } from './modos'
 import { capturar } from './tela'
 import { buscar } from './web'
 import { chamarEstoque, type Produto } from './estoque'
-import { exigir } from './acesso'
+import { exigir, usuarioAtual } from './acesso'
 
 const executar = promisify(exec)
 
@@ -259,6 +263,10 @@ const PASTAS = ['desktop', 'documentos', 'downloads', 'musica', 'imagens', 'vide
  */
 export const NIVEIS: Record<string, 1 | 2 | 3> = {
   hora_atual: 1,
+  // Só mostram na tela de quem já desbloqueou o painel. Fora da lista dos
+  // gatilhos (gatilhos.ts): câmera abrindo sozinha na tela é outra conversa.
+  mostrar_camera: 1,
+  mostrar_eventos: 1,
 
   /**
    * 2, e não 1 como "só põe na fila".
@@ -703,6 +711,37 @@ export const DECLARACOES: ChatCompletionTool[] = [
           }
         },
         required: ['app']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'mostrar_camera',
+      description:
+        'Abre ao vivo, numa janela ao lado da conversa, a imagem de uma câmera da casa. Use quando pedirem para ver, mostrar ou abrir uma câmera ("mostra a sala", "como está a garagem?"). Uma chamada por câmera.',
+      parameters: {
+        type: 'object',
+        properties: {
+          camera: {
+            type: 'string',
+            description: 'Nome ou ambiente da câmera, como o usuário disse. Vazio se só houver uma.'
+          }
+        }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'mostrar_eventos',
+      description:
+        'Abre numa janela os eventos recentes da proteção (pessoas, veículos, animais, movimentação para revisar, câmera sem sinal), com a foto quando foi guardada. Use quando pedirem o que aconteceu, as últimas detecções ou as imagens/gravações dos alertas. A Íris não grava vídeo: o que existe são fotos dos eventos.',
+      parameters: {
+        type: 'object',
+        properties: {
+          quantidade: { type: 'number', description: 'Quantos eventos, de 1 a 20. Padrão 8.' }
+        }
       }
     }
   },
@@ -1191,6 +1230,65 @@ type Saida = string | { texto: string; visual: Visual }
 // em cada função, e o enum das DECLARACOES já é a validação de verdade.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const EXECUTORES: Record<string, (args: any) => Promise<Saida>> = {
+  async mostrar_camera({ camera }) {
+    // Privacidade por grupo e câmeras liberadas ao convidado valem aqui também.
+    const privadas = camerasEmPrivacidade()
+    const visiveis = camerasVisiveis(usuarioAtual())
+    const todas = ((lerConfig('centralCameras') as CameraSalva[] | null) ?? []).filter(
+      (c) => !visiveis || visiveis.has(c.id)
+    )
+    if (!todas.length) return 'Nenhuma câmera cadastrada. Adicione uma em Segurança → Câmeras.'
+    const norm = (t: string): string =>
+      t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+    const pedido = norm(String(camera ?? ''))
+    const achada = pedido
+      ? todas.find((c) =>
+          [c.nome, c.ambiente].some((n) => norm(n).includes(pedido) || pedido.includes(norm(n)))
+        )
+      : todas.length === 1
+        ? todas[0]
+        : undefined
+    if (!achada)
+      return `Não achei essa câmera. Disponíveis: ${todas.map((c) => `${c.nome} (${c.ambiente})`).join(', ')}.`
+    if (privadas.has(achada.id))
+      return `${achada.nome} está em privacidade (grupo pausado). Desligue a privacidade do grupo para ver.`
+    return {
+      texto: `Abri ${achada.nome} (${achada.ambiente}) ao vivo numa janela ao lado. Se estiver sem imagem, ela oferece conectar.`,
+      visual: {
+        tipo: 'camera' as const,
+        titulo: achada.nome,
+        dados: [{ id: achada.id, ambiente: achada.ambiente }]
+      }
+    }
+  },
+
+  async mostrar_eventos({ quantidade }) {
+    const n = Math.max(1, Math.min(20, Math.round(Number(quantidade) || 8)))
+    const privadas = camerasEmPrivacidade()
+    const eventos = listarEventosPerimetro(7)
+      .filter((e) => !privadas.has(e.cameraId))
+      .slice(0, n)
+    if (!eventos.length) return 'Nenhum evento da proteção nos últimos 7 dias.'
+    const comFoto = eventos.filter((e) => e.imagem).length
+    return {
+      texto: `${eventos.length} evento(s) recente(s), ${comFoto} com foto. Abri a lista numa janela. Resumo: ${eventos
+        .slice(0, 5)
+        .map((e) => `${new Date(e.momento).toLocaleString('pt-BR')} · ${e.camera}: ${e.texto}`)
+        .join(' | ')}`,
+      visual: {
+        tipo: 'eventos' as const,
+        titulo: 'Eventos recentes',
+        dados: eventos.map((e) => ({
+          momento: e.momento,
+          camera: e.camera,
+          tipo: e.tipo,
+          texto: e.texto,
+          imagem: e.imagem ?? ''
+        }))
+      }
+    }
+  },
+
   async anotar({ texto, tipo }) {
     const r = await lembrar(texto, tipo ?? 'fato')
     // A recusa volta como texto normal e não como erro: o modelo lê, entende

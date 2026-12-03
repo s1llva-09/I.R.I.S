@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX, type ReactNode, type SVGProps } from 'react'
 import type { CameraPainel } from '../../shared/cameras'
 import {
+  NOME_CATEGORIA,
   PADRAO_VIGILANCIA,
   type AjustesVigilancia,
+  type Categoria,
   type EstadoVigilancia,
   type Ponto
 } from '../../shared/vigilancia'
 import './assets/vigilancia.css'
-import { Fechar } from './icones'
+import { Fechar, Pata, Pessoa, Veiculo } from './icones'
 import { useAcesso } from './acessoUtil'
 
 const rotulos = {
@@ -23,6 +25,75 @@ const entregas = {
   desativado: 'Sem envio ao celular'
 }
 const dias = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+const ALVOS: {
+  id: Categoria
+  rotulo: string
+  detalhe: string
+  icone: (p: SVGProps<SVGSVGElement>) => JSX.Element
+}[] = [
+  { id: 'pessoa', rotulo: 'Pessoas', detalhe: 'E quem fica parado ou rondando', icone: Pessoa },
+  { id: 'veiculo', rotulo: 'Veículos', detalhe: 'Carros, motos e bicicletas', icone: Veiculo },
+  { id: 'animal', rotulo: 'Animais', detalhe: 'Desligado, o pet não dispara', icone: Pata }
+]
+
+/** Uma regra: o nome à esquerda, o controle à direita. */
+function Regra({
+  titulo,
+  detalhe,
+  children
+}: {
+  titulo: string
+  detalhe: string
+  children: ReactNode
+}): JSX.Element {
+  return (
+    <div className="vigia-regra">
+      <div>
+        <strong>{titulo}</strong>
+        <small>{detalhe}</small>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Opções prontas no lugar de caixa de número. Um valor salvo fora da lista
+ * (configuração antiga) entra como opção extra, para nunca sumir da tela.
+ */
+function Segmento({
+  nome,
+  valor,
+  opcoes,
+  formatar,
+  mudar
+}: {
+  nome: string
+  valor: number
+  opcoes: [number, string][]
+  formatar: (v: number) => string
+  mudar: (v: number) => void
+}): JSX.Element {
+  const lista: [number, string][] = opcoes.some(([v]) => v === valor)
+    ? opcoes
+    : [...opcoes, [valor, formatar(valor)] as [number, string]].sort((a, b) => a[0] - b[0])
+  return (
+    <div className="vigia-segmento" role="radiogroup" aria-label={nome}>
+      {lista.map(([v, r]) => (
+        <button key={v} type="button" role="radio" aria-checked={v === valor} onClick={() => mudar(v)}>
+          {r}
+        </button>
+      ))}
+    </div>
+  )
+}
+const TIPO_EVENTO: Record<EstadoVigilancia['eventos'][number]['tipo'], string> = {
+  ...NOME_CATEGORIA,
+  suspeito: 'Para revisar',
+  offline: 'Sem sinal',
+  recuperada: 'Recuperada',
+  sistema: 'Sistema'
+}
 
 export default function VigilanciaPainel(): JSX.Element {
   const [estado, setEstado] = useState<EstadoVigilancia | null>(null)
@@ -73,7 +144,7 @@ export default function VigilanciaPainel(): JSX.Element {
     setCameras(cs)
     setAgora(Date.now())
     if (!carregado.current || sincronizar) {
-      setAjustes(e.ajustes)
+      setAjustes({ ...structuredClone(PADRAO_VIGILANCIA), ...e.ajustes })
       carregado.current = true
       setAlterado(false)
     }
@@ -168,7 +239,8 @@ export default function VigilanciaPainel(): JSX.Element {
           <p className="security-eyebrow">Proteção por áreas</p>
           <h2 id="vigia-titulo">Fora de casa</h2>
           <p>
-            Marque as áreas. A Íris observa as câmeras e avisa quando uma pessoa permanece nelas.
+            Marque as áreas. A Íris observa as câmeras, separa pessoas, veículos e animais, e avisa
+            quando algo permanece nelas ou quando alguém fica rondando.
           </p>
         </div>
         <span className={`vigia-mode vigia-mode-${estado?.modo ?? 'desarmado'}`}>
@@ -450,76 +522,120 @@ export default function VigilanciaPainel(): JSX.Element {
               </div>
             ))}
           </div>
-          <div className="vigia-form-grid">
-            <label>
-              Permanência para confirmar (segundos)
-              <input
-                type="number"
-                min={1}
-                max={60}
-                value={ajustes.permanencia}
-                onChange={(e) => mudar({ ...ajustes, permanencia: Number(e.target.value) })}
-              />
-            </label>
-            <label>
-              Intervalo entre alertas da área (segundos)
-              <input
-                type="number"
-                min={30}
-                max={3600}
-                value={ajustes.intervalo}
-                onChange={(e) => mudar({ ...ajustes, intervalo: Number(e.target.value) })}
-              />
-            </label>
-            <label>
-              Confiança mínima do detector
-              <input
-                type="number"
-                min={0.3}
-                max={0.95}
-                step={0.05}
-                value={ajustes.confianca}
-                onChange={(e) => mudar({ ...ajustes, confianca: Number(e.target.value) })}
-              />
-            </label>
-            <label>
-              Manter eventos por (dias)
-              <input
-                type="number"
-                min={1}
-                max={30}
-                value={ajustes.retencaoDias}
-                onChange={(e) => mudar({ ...ajustes, retencaoDias: Number(e.target.value) })}
-              />
-            </label>
+          <h4 className="vigia-secao">O que observar</h4>
+          <div className="vigia-alvos" role="group" aria-label="O que observar">
+            {ALVOS.map(({ id, rotulo, detalhe, icone: Icone }) => {
+              const ligado = ajustes.alvos.includes(id)
+              // O último ligado não desliga: sem alvo, a proteção não avisaria nada.
+              const ultimo = ligado && ajustes.alvos.length === 1
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="vigia-alvo"
+                  aria-pressed={ligado}
+                  aria-disabled={ultimo}
+                  title={ultimo ? 'Pelo menos um tipo precisa avisar' : undefined}
+                  onClick={() =>
+                    !ultimo &&
+                    mudar({
+                      ...ajustes,
+                      alvos: ligado
+                        ? ajustes.alvos.filter((a) => a !== id)
+                        : [...ajustes.alvos, id]
+                    })
+                  }
+                >
+                  <Icone width={20} height={20} />
+                  <strong>{rotulo}</strong>
+                  <small>{detalhe}</small>
+                </button>
+              )
+            })}
           </div>
-          <label className="vigia-check">
-            <input
-              type="checkbox"
-              checked={ajustes.guardarImagem}
-              onChange={(e) => mudar({ ...ajustes, guardarImagem: e.target.checked })}
-            />
-            Guardar uma imagem nos eventos de pessoa
-          </label>
-          <p className="vigia-hint">
-            Imagens ficam no histórico local e podem ser consultadas no celular pareado. Por padrão,
-            só o texto é guardado.
-          </p>
-          <label className="vigia-check">
-            <input
-              type="checkbox"
-              checked={ajustes.agenda.ativa}
-              onChange={(e) =>
-                mudar({ ...ajustes, agenda: { ...ajustes.agenda, ativa: e.target.checked } })
-              }
-            />
-            Ativar automaticamente por horário
-          </label>
-          {ajustes.agenda.ativa && (
-            <>
-              <div className="vigia-form-row">
+
+          <h4 className="vigia-secao">Regras</h4>
+          <div className="vigia-regras">
+            <Regra titulo="Confirmar presença após" detalhe="Tempo na área antes de avisar">
+              <Segmento
+                nome="Confirmar presença após"
+                valor={ajustes.permanencia}
+                opcoes={[
+                  [1, '1 s'],
+                  [3, '3 s'],
+                  [5, '5 s'],
+                  [10, '10 s']
+                ]}
+                formatar={(v) => `${v} s`}
+                mudar={(permanencia) => mudar({ ...ajustes, permanencia })}
+              />
+            </Regra>
+            <Regra titulo="Repetir aviso da mesma área" detalhe="Evita uma rajada de notificações">
+              <Segmento
+                nome="Repetir aviso da mesma área"
+                valor={ajustes.intervalo}
+                opcoes={[
+                  [30, '30 s'],
+                  [120, '2 min'],
+                  [300, '5 min'],
+                  [900, '15 min']
+                ]}
+                formatar={(v) => (v < 60 ? `${v} s` : `${Math.round(v / 60)} min`)}
+                mudar={(intervalo) => mudar({ ...ajustes, intervalo })}
+              />
+            </Regra>
+            <Regra titulo="Sensibilidade" detalhe="Quão certo o detector precisa estar">
+              <Segmento
+                nome="Sensibilidade"
+                valor={ajustes.confianca}
+                opcoes={[
+                  [0.5, 'Mais avisos'],
+                  [0.65, 'Equilibrada'],
+                  [0.8, 'Só certeza']
+                ]}
+                formatar={(v) => `${Math.round(v * 100)}%`}
+                mudar={(confianca) => mudar({ ...ajustes, confianca })}
+              />
+            </Regra>
+            <Regra titulo="Guardar histórico" detalhe="Depois disso o evento é apagado">
+              <Segmento
+                nome="Guardar histórico"
+                valor={ajustes.retencaoDias}
+                opcoes={[
+                  [1, '1 dia'],
+                  [7, '7 dias'],
+                  [30, '30 dias']
+                ]}
+                formatar={(v) => `${v} dias`}
+                mudar={(retencaoDias) => mudar({ ...ajustes, retencaoDias })}
+              />
+            </Regra>
+            <Regra titulo="Foto nos eventos" detalhe="Fica neste PC e no celular pareado">
+              <input
+                type="checkbox"
+                role="switch"
+                className="vigia-chave"
+                aria-label="Foto nos eventos"
+                checked={ajustes.guardarImagem}
+                onChange={(e) => mudar({ ...ajustes, guardarImagem: e.target.checked })}
+              />
+            </Regra>
+            <Regra titulo="Ligar sozinho por horário" detalhe="Usa o relógio do computador">
+              <input
+                type="checkbox"
+                role="switch"
+                className="vigia-chave"
+                aria-label="Ligar sozinho por horário"
+                checked={ajustes.agenda.ativa}
+                onChange={(e) =>
+                  mudar({ ...ajustes, agenda: { ...ajustes.agenda, ativa: e.target.checked } })
+                }
+              />
+            </Regra>
+            {ajustes.agenda.ativa && (
+              <div className="vigia-agenda">
                 <label>
-                  Início
+                  das
                   <input
                     type="time"
                     value={ajustes.agenda.inicio}
@@ -529,7 +645,7 @@ export default function VigilanciaPainel(): JSX.Element {
                   />
                 </label>
                 <label>
-                  Fim
+                  às
                   <input
                     type="time"
                     value={ajustes.agenda.fim}
@@ -538,35 +654,37 @@ export default function VigilanciaPainel(): JSX.Element {
                     }
                   />
                 </label>
+                <div className="vigia-dias" role="group" aria-label="Dias da semana">
+                  {dias.map((d, i) => {
+                    const marcado = ajustes.agenda.dias.includes(i)
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        aria-pressed={marcado}
+                        onClick={() =>
+                          mudar({
+                            ...ajustes,
+                            agenda: {
+                              ...ajustes.agenda,
+                              dias: marcado
+                                ? ajustes.agenda.dias.filter((x) => x !== i)
+                                : [...ajustes.agenda.dias, i]
+                            }
+                          })
+                        }
+                      >
+                        {d}
+                      </button>
+                    )
+                  })}
+                </div>
+                <small>
+                  Se cruzar a meia-noite, vale o dia de início. Desarmar à mão desliga a agenda.
+                </small>
               </div>
-              <div className="vigia-actions">
-                {dias.map((d, i) => (
-                  <label key={d} className="vigia-check">
-                    <input
-                      type="checkbox"
-                      checked={ajustes.agenda.dias.includes(i)}
-                      onChange={(e) =>
-                        mudar({
-                          ...ajustes,
-                          agenda: {
-                            ...ajustes.agenda,
-                            dias: e.target.checked
-                              ? [...ajustes.agenda.dias, i]
-                              : ajustes.agenda.dias.filter((x) => x !== i)
-                          }
-                        })
-                      }
-                    />
-                    {d}
-                  </label>
-                ))}
-              </div>
-              <p className="vigia-hint">
-                Horário do computador. Se cruzar a meia-noite, o dia escolhido é o dia de início.
-                Desarmar manualmente também desliga a agenda.
-              </p>
-            </>
-          )}
+            )}
+          </div>
           <button
             className="security-button security-button-primary"
             disabled={!alterado}
@@ -577,7 +695,7 @@ export default function VigilanciaPainel(): JSX.Element {
               }, true)
             }
           >
-            Salvar proteção
+            {alterado ? 'Salvar proteção' : 'Tudo salvo'}
           </button>
         </fieldset>
         {bloqueado && <p className="vigia-hint">Desarme a proteção para editar.</p>}
@@ -703,7 +821,10 @@ export default function VigilanciaPainel(): JSX.Element {
             <article key={e.id}>
               <div>
                 <time>{new Date(e.momento).toLocaleString()}</time>
-                <strong>{e.camera}</strong>
+                <strong>
+                  {e.camera}{' '}
+                  <span className={`vigia-tipo vigia-tipo-${e.tipo}`}>{TIPO_EVENTO[e.tipo]}</span>
+                </strong>
                 <p>{e.texto}</p>
                 <small>
                   {entregas[e.entrega]}
@@ -757,9 +878,8 @@ export default function VigilanciaPainel(): JSX.Element {
         </div>
       )}
       <p className="vigia-hint">
-        Detecção local de pessoas; iluminação e enquadramento influenciam o resultado. Fotos avulsas
-        não contam como vídeo. Avisos de queda de câmera exigem que a Íris e o computador continuem
-        online.
+        Análise neste computador. Luz e enquadramento influenciam o resultado; foto avulsa não conta
+        como vídeo.
       </p>
     </section>
   )

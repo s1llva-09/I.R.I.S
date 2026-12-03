@@ -1,4 +1,7 @@
 import type { FeatureExtractionPipeline } from '@huggingface/transformers'
+import { app } from 'electron'
+import { cpSync, existsSync } from 'fs'
+import { join } from 'path'
 import { buscarMemoria, inserirMemoria } from './banco'
 import { pontuarRisco } from './confianca'
 
@@ -72,7 +75,15 @@ let extrator: FeatureExtractionPipeline | null = null
 async function obterExtrator(): Promise<FeatureExtractionPipeline> {
   if (extrator) return extrator
   // Import dinâmico: o pacote é ESM puro e o main compila pra CJS.
-  const { pipeline } = await import('@huggingface/transformers')
+  const { pipeline, env } = await import('@huggingface/transformers')
+  // Cache na pasta do app, como o detector e a voz. O padrão era dentro do
+  // node_modules: no instalador isso é só leitura e embarcava 448 MB de modelo.
+  // Quem já tinha o modelo no cache antigo (dev) copia em vez de baixar de novo.
+  const novo = join(app.getPath('userData'), 'modelos-memoria')
+  const deCa = (raiz: string): string => join(raiz, ...MODELO.split('/'))
+  if (env.cacheDir && existsSync(deCa(env.cacheDir)) && !existsSync(deCa(novo)))
+    cpSync(deCa(env.cacheDir), deCa(novo), { recursive: true })
+  env.cacheDir = novo
   extrator = await pipeline('feature-extraction', MODELO)
   return extrator
 }
