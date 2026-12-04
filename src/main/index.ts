@@ -161,6 +161,11 @@ const remoto = new AcessoRemoto(central, () => vigilancia.estado(), {
    * distância. Origem 'remoto' soma no risco, e o que pedir confirmação morre
    * aqui: quem age é quem está no computador.
    */
+  // Só links http(s) chegam ao celular: a manchete vem de um site de terceiros.
+  dia: async () => ({
+    clima: await clima().catch(() => null),
+    noticias: (await noticias().catch(() => [])).filter((n) => /^https?:/i.test(n.url))
+  }),
   conversar: async (historico) => {
     conversando = true
     try {

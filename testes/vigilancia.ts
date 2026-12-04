@@ -424,7 +424,26 @@ void app.whenReady().then(async () => {
       conversar: async (historico) => {
         conversas.push(historico)
         return 'Tudo calmo em casa.'
-      }
+      },
+      dia: async () => ({
+        clima: {
+          cidade: 'Recife',
+          temperatura: 29,
+          descricao: 'parcialmente nublado',
+          minima: 24,
+          maxima: 31,
+          chuva: 20
+        },
+        noticias: [
+          {
+            titulo: 'Manchete de teste no celular',
+            url: 'https://exemplo.com/materia',
+            fonte: 'exemplo.com',
+            quando: new Date().toISOString(),
+            resumo: 'Trecho da matéria de teste.'
+          }
+        ]
+      })
     })
     remoto = acesso
     // O QR é gerado por alguém: o celular entra com a conta de quem pareou.
@@ -625,9 +644,29 @@ void app.whenReady().then(async () => {
       join(process.env.IRIS_TESTE_DIR!, 'celular.png'),
       (await win.webContents.capturePage()).toPNG()
     )
-    // Aba Íris: uma sugestão vira pergunta e a resposta do PC aparece na conversa
+    // Tela única: o card Hoje traz clima e manchetes; tocar abre o assunto
+    for (let i = 0; i < 30; i++) {
+      if (await win.webContents.executeJavaScript("!document.getElementById('hoje').hidden")) break
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    assert.match(
+      await win.webContents.executeJavaScript("document.getElementById('clima').textContent"),
+      /29°/
+    )
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        "document.querySelector('#manchetes details a').getAttribute('href')"
+      ),
+      'https://exemplo.com/materia'
+    )
+    assert.equal(
+      await win.webContents.executeJavaScript("!!document.querySelector('nav')"),
+      false,
+      'Sem abas: tudo numa tela só'
+    )
+    // Conversa: uma sugestão vira pergunta e a resposta do PC aparece
     await win.webContents.executeJavaScript(
-      "document.querySelector('[data-aba=iris]').click();document.querySelector('.sugestoes button').click()"
+      "document.querySelector('#manchetes details').open=true;document.querySelector('.sugestoes button').click();0"
     )
     let respostaIris = ''
     for (let i = 0; i < 40 && !respostaIris.includes('Tudo calmo'); i++) {
@@ -641,7 +680,13 @@ void app.whenReady().then(async () => {
       join(process.env.IRIS_TESTE_DIR!, 'celular-iris.png'),
       (await win.webContents.capturePage()).toPNG()
     )
-    await win.webContents.executeJavaScript("document.querySelector('[data-aba=eventos]').click()")
+    win.setContentSize(390, 2600)
+    await new Promise((r) => setTimeout(r, 900))
+    writeFileSync(
+      join(process.env.IRIS_TESTE_DIR!, 'celular-tela-toda.png'),
+      (await win.webContents.capturePage()).toPNG()
+    )
+    win.setContentSize(390, 844)
     for (let i = 0; i < 30; i++) {
       if (await win.webContents.executeJavaScript("!!document.querySelector('.evento')")) break
       await new Promise((r) => setTimeout(r, 100))

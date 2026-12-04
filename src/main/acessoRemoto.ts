@@ -66,6 +66,24 @@ export type ComandosCelular = {
     historico: { role: 'user' | 'assistant'; content: string }[],
     quem: Usuario
   ) => Promise<string>
+  /** Card "Hoje": clima e manchetes (texto de terceiros, mostrado como texto puro). */
+  dia: () => Promise<{
+    clima: {
+      cidade: string
+      temperatura: number
+      descricao: string
+      minima: number
+      maxima: number
+      chuva: number
+    } | null
+    noticias: {
+      titulo: string
+      url: string
+      fonte: string
+      quando: string | null
+      resumo: string
+    }[]
+  }>
 }
 
 export class AcessoRemoto {
@@ -262,6 +280,15 @@ export class AcessoRemoto {
               }))
             })
           )
+          return
+        }
+        if (url.pathname === '/dia' && req.method === 'GET') {
+          const vazio = { clima: null, noticias: [] }
+          void (this.comandos?.dia() ?? Promise.resolve(vazio))
+            .catch(() => vazio)
+            .then((d) =>
+              res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(d))
+            )
           return
         }
         if (url.pathname.startsWith('/evento/') && req.method === 'GET') {
