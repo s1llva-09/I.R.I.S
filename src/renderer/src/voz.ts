@@ -215,9 +215,11 @@ export function criarLeitor(): { alimentar: (p: string) => void; finalizar: () =
     alimentar(pedaco: string) {
       buffer += pedaco
 
-      // Corta em . ! ? : ; ou quebra de linha
+      // Corta em . ! ? : ; SEGUIDOS DE ESPAÇO, ou quebra de linha. Sem o espaço,
+      // "5.40", "10:30" e "site.com" viravam duas falas picotadas. O ponto no fim
+      // do buffer espera o próximo pedaço (ou o finalizar) para saber se acabou.
       let corte: number
-      while ((corte = buffer.search(/[.!?;:\n]/)) > -1) {
+      while ((corte = buffer.search(/[.!?;:](?=\s)|\n/)) > -1) {
         const frase = buffer.slice(0, corte + 1).trim()
         buffer = buffer.slice(corte + 1)
         // Frase de 1-2 caracteres costuma ser resto de pontuação
@@ -239,7 +241,7 @@ export function criarLeitor(): { alimentar: (p: string) => void; finalizar: () =
 
     // O que sobrou sem pontuação no fim
     finalizar() {
-      if (buffer.trim().length > 2) falar(buffer)
+      if (buffer.trim().length > 2) falar(buffer.trim())
       buffer = ''
     }
   }

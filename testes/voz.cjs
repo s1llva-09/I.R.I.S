@@ -28,3 +28,34 @@ test('frase comum não aciona', () => {
   assert.equal(pedidoParaIris('Acho que a Íris sabe'), null)
   assert.equal(pedidoParaIris(''), null)
 })
+
+const falado = { exports: {} }
+vm.runInNewContext(
+  ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/main/textoFalado.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText,
+  { module: falado, exports: falado.exports }
+)
+const { paraFala } = falado.exports
+
+test('a voz não lê marcação, link nem emoji', () => {
+  const L = (...linhas) => linhas.join(String.fromCharCode(10))
+  assert.equal(paraFala('**Pronto!** A casa está *tranquila* 😊'), 'Pronto! A casa está tranquila')
+  assert.equal(paraFala(L('- Sala: ok', '- Quarto: ok')), 'Sala: ok Quarto: ok')
+  assert.equal(paraFala('Veja [a matéria](https://ex.com/a) ou https://ex.com/b agora.'), 'Veja a matéria ou agora.')
+  assert.equal(paraFala(L('## Clima', 'Faz 29°C em Recife, vento 12 km/h.')), 'Clima Faz 29 graus em Recife, vento 12 quilômetros por hora.')
+  assert.equal(paraFala(L('Rode `npm test`:', '```', 'npm test', '```', 'feito.')), 'Rode npm test: feito.')
+  assert.equal(paraFala('o arquivo snake_case.ts'), 'o arquivo snake_case.ts')
+})
+
+test('o leitor não corta número nem horário no meio', () => {
+  const ditas = []
+  const ctx = { module: { exports: {} }, window: { api: { falar: (t) => ditas.push(t), mudo() {}, pararFala() {} } }, navigator: {} }
+  ctx.exports = ctx.module.exports
+  vm.runInNewContext(codigo, ctx)
+  const leitor = ctx.module.exports.criarLeitor()
+  leitor.alimentar('O dólar está em 5.')
+  leitor.alimentar('40 agora. Às 10:30 eu te aviso')
+  leitor.finalizar()
+  assert.deepEqual(ditas, ['O dólar está em 5.40 agora.', 'Às 10:30 eu te aviso'])
+})

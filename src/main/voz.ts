@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'child_process'
 import { ler } from './config'
+import { paraFala } from './textoFalado'
 
 /**
  * Voz pelo SAPI do Windows.
@@ -101,8 +102,9 @@ function processo(): ChildProcess {
  * injeção mais cedo ou mais tarde. Base64 é só [A-Za-z0-9+/=]: não existe
  * caractere capaz de escapar da string.
  */
-export function falar(texto: string): void {
-  if (!texto.trim()) return
+export function falar(bruto: string): void {
+  const texto = paraFala(bruto)
+  if (!texto) return
   const b64 = Buffer.from(texto, 'utf8').toString('base64')
   const id = ++seq
   frases.set(id, texto)
