@@ -102,6 +102,62 @@ export type Noticia = {
   quando: string | null
   /** Trecho do texto da matéria (Tavily), para mostrar do que ela trata. */
   resumo: string
+  /** Capa da matéria (og:image) já baixada, como data: URL — o CSP do app não carrega imagem de fora. */
+  imagem: string | null
+}
+
+/** Lê só o começo da resposta: a og:image fica no <head>, e há páginas de vários MB. */
+async function lerComeco(r: Response, limite: number): Promise<Uint8Array> {
+  const leitor = r.body?.getReader()
+  if (!leitor) return new Uint8Array()
+  const partes: Uint8Array[] = []
+  let total = 0
+  while (total < limite) {
+    const { done, value } = await leitor.read()
+    if (done) break
+    partes.push(value)
+    total += value.length
+  }
+  void leitor.cancel().catch(() => {})
+  const tudo = new Uint8Array(total)
+  let i = 0
+  for (const p of partes) {
+    tudo.set(p, i)
+    i += p.length
+  }
+  return tudo
+}
+
+/**
+ * A imagem de capa da matéria: og:image/twitter:image da página, baixada aqui e
+ * entregue como data: URL (até 700 KB). Qualquer falha devolve null — a notícia
+ * aparece sem foto, não some.
+ */
+async function capa(pagina: string): Promise<string | null> {
+  try {
+    const r = await fetch(pagina, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'text/html' },
+      signal: AbortSignal.timeout(6000)
+    })
+    if (!r.ok) return null
+    const html = new TextDecoder().decode(await lerComeco(r, 400_000))
+    const meta =
+      /<meta[^>]+(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image)["'][^>]*>/i.exec(
+        html
+      )?.[0] ?? ''
+    const bruto = /content=["']([^"']+)["']/i.exec(meta)?.[1]
+    if (!bruto) return null
+    const src = new URL(bruto.replace(/&amp;/g, '&'), pagina)
+    if (!['https:', 'http:'].includes(src.protocol)) return null
+    const img = await fetch(src, { signal: AbortSignal.timeout(6000) })
+    const tipo = img.headers.get('content-type') ?? ''
+    if (!img.ok || !/^image\/(jpeg|png|webp|gif|avif)/.test(tipo)) return null
+    const bytes = await lerComeco(img, 700_001)
+    if (bytes.length > 700_000) return null
+    return `data:${tipo.split(';')[0]};base64,${Buffer.from(bytes).toString('base64')}`
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -110,7 +166,7 @@ export type Noticia = {
  */
 function ehMateria(titulo: string, url: string): boolean {
   if (
-    /^(últimas|principais|todas as) not[ií]cias|not[ií]cias (de|do) (hoje|dia)|^home$/i.test(
+    /^(últimas|principais|todas as) not[ií]cias|not[ií]cias (de|do) (hoje|dia)|^home$|^google not[ií]cias$/i.test(
       titulo.trim()
     )
   )
@@ -144,7 +200,7 @@ export async function noticias(tema = ''): Promise<Noticia[]> {
       topic: 'news',
       days: 2,
       // Pede mais do que mostra: páginas iniciais e de lista são descartadas.
-      max_results: 12,
+      max_results: 20,
       search_depth: 'basic'
     }),
     signal: AbortSignal.timeout(15000)
@@ -153,7 +209,7 @@ export async function noticias(tema = ''): Promise<Noticia[]> {
   const dados = (await r.json()) as {
     results?: { title?: string; url?: string; published_date?: string; content?: string }[]
   }
-  const itens = (dados.results ?? [])
+  const filtrados = (dados.results ?? [])
     .filter((x) => x.title && x.url && ehMateria(x.title, x.url))
     .slice(0, 6)
     .map((x) => {
@@ -172,6 +228,10 @@ export async function noticias(tema = ''): Promise<Noticia[]> {
         resumo: (x.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 700)
       }
     })
+  // As capas em paralelo: a mais lenta limita (6 s + 6 s), e o resultado fica no cache.
+  const itens: Noticia[] = await Promise.all(
+    filtrados.map(async (n) => ({ ...n, imagem: await capa(n.url) }))
+  )
   cacheNoticias.set(chaveCache, { em: Date.now(), itens })
   return itens
 }

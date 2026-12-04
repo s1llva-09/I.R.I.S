@@ -107,8 +107,8 @@ export default function App(): JSX.Element {
       // cada uma entrar depois da anterior, de cima para baixo.
       // Notícias só quando cabe as três acima do campo de comando; em janela
       // baixa ficam a um pedido de distância ("quais as notícias?").
-      if (window.innerHeight >= 860)
-        abrirJanela({ tipo: 'noticias', titulo: 'Principais notícias', dados: [{ tema: '' }] }, 360)
+      if (window.innerHeight >= 700)
+        abrirJanela({ tipo: 'noticias', titulo: 'Últimas notícias', dados: [{ tema: '' }] }, 360)
       abrirJanela({ tipo: 'dia', titulo: 'Seu dia', dados: [] }, 180)
       abrirJanela({ tipo: 'resumo', titulo: 'Ambiente agora', dados: [] }, 0)
     }, 1500)

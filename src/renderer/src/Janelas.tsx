@@ -55,6 +55,9 @@ function NoticiaDetalhe({ d }: { d: Record<string, unknown> }): JSX.Element {
   const url = linkSeguro(String(d.url ?? ''))
   return (
     <div className="janela-noticia">
+      {typeof d.imagem === 'string' && d.imagem.startsWith('data:image/') && (
+        <img src={d.imagem} alt="" />
+      )}
       <small>
         {String(d.fonte ?? '')}
         {d.quando ? ` · ${haQuanto(String(d.quando))}` : ''}
@@ -98,9 +101,10 @@ function NoticiasAoVivo({
     )
   if (!n.itens.length)
     return <p className="janela-noticias-vazio">{n.erro ?? 'Nenhuma notícia agora.'}</p>
+  // Três matérias em cards, como a capa de um portal; o resto não cabe sem rolar.
   return (
     <ol className="janela-noticias">
-      {n.itens.map((item, i) => (
+      {n.itens.slice(0, 3).map((item, i) => (
         <li key={item.url} style={{ '--i': i } as CSSProperties}>
           <button
             type="button"
@@ -108,6 +112,11 @@ function NoticiasAoVivo({
               abrir({ tipo: 'noticia', titulo: item.fonte || 'Notícia', dados: [item] })
             }
           >
+            {item.imagem?.startsWith('data:image/') ? (
+              <img src={item.imagem} alt="" />
+            ) : (
+              <i aria-hidden="true">{(item.fonte[0] ?? '•').toUpperCase()}</i>
+            )}
             <small>
               {item.fonte}
               {item.quando && ` · ${haQuanto(item.quando)}`}
@@ -420,7 +429,7 @@ function Flutuante({
   // Tamanho escolhido pelo puxador (canto inferior esquerdo: as janelas ficam à
   // direita, então crescer para a esquerda é o natural). null = automático.
   const [medida, setMedida] = useState<{ w: number; h: number } | null>(null)
-  const puxando = useRef<{ x: number; y: number; w: number; h: number } | null>(null)
+  const puxando = useRef<{ x: number; y: number; w: number; h: number; lado: number } | null>(null)
   const caixa = useRef<HTMLElement>(null)
   return (
     <section
@@ -474,13 +483,15 @@ function Flutuante({
           } catch {
             // ponteiro sintético
           }
-          puxando.current = { x: e.clientX, y: e.clientY, w: r.width, h: r.height }
+          // Na coluna da esquerda o puxador fica no canto direito e cresce para lá.
+          const lado = caixa.current?.closest('.janelas-noticias') ? 1 : -1
+          puxando.current = { x: e.clientX, y: e.clientY, w: r.width, h: r.height, lado }
         }}
         onPointerMove={(e) => {
           const p = puxando.current
           if (!p) return
           setMedida({
-            w: Math.min(window.innerWidth * 0.75, Math.max(300, p.w - (e.clientX - p.x))),
+            w: Math.min(window.innerWidth * 0.75, Math.max(300, p.w + p.lado * (e.clientX - p.x))),
             h: Math.min(window.innerHeight - 160, Math.max(140, p.h + (e.clientY - p.y)))
           })
         }}
@@ -515,51 +526,58 @@ export default function Janelas({
     }, 200)
   }
   if (!janelas.length) return null
+  // Notícias têm coluna própria à esquerda (larga, 3 cards); o resto empilha à direita.
+  const ehNoticia = (j: Janela): boolean =>
+    j.visual.tipo === 'noticias' || j.visual.tipo === 'noticia'
+  const desenhar = ({ id, visual: v, atraso, deOrbe }: Janela): JSX.Element => (
+    <Flutuante key={id} titulo={v.titulo} atraso={atraso} deOrbe={deOrbe} saindo={saindo.has(id)}>
+      <header>
+        <div>
+          <small>
+            {ROTULO[v.tipo] ?? 'Dados'}
+            {v.tipo === 'camera' && v.dados[0]?.ambiente ? ` • ${String(v.dados[0].ambiente)}` : ''}
+          </small>
+          <strong>{v.titulo}</strong>
+        </div>
+        <button onClick={() => sair(id)} aria-label={`Fechar ${v.titulo}`} title="Fechar">
+          <Fechar width={14} height={14} />
+        </button>
+      </header>
+      <div className="janela-corpo">
+        {v.tipo === 'camera' ? (
+          <CameraAoVivo id={String(v.dados[0]?.id ?? '')} />
+        ) : v.tipo === 'eventos' ? (
+          <ListaEventos dados={v.dados} />
+        ) : v.tipo === 'resumo' ? (
+          <ResumoAoVivo />
+        ) : v.tipo === 'atividade' ? (
+          <AtividadeAoVivo />
+        ) : v.tipo === 'dia' ? (
+          <DiaAoVivo />
+        ) : v.tipo === 'noticias' ? (
+          <NoticiasAoVivo tema={String(v.dados[0]?.tema ?? '')} abrir={abrir} />
+        ) : v.tipo === 'noticia' ? (
+          <NoticiaDetalhe d={v.dados[0] ?? {}} />
+        ) : (
+          <DesenhoVisual visual={v} />
+        )}
+      </div>
+    </Flutuante>
+  )
+  const direita = [...janelas].reverse().filter((j) => !ehNoticia(j))
+  const esquerda = janelas.filter(ehNoticia)
   return (
-    <div className="janelas" aria-label="Janelas abertas pela Íris">
-      {[...janelas].reverse().map(({ id, visual: v, atraso, deOrbe }) => (
-        <Flutuante
-          key={id}
-          titulo={v.titulo}
-          atraso={atraso}
-          deOrbe={deOrbe}
-          saindo={saindo.has(id)}
-        >
-          <header>
-            <div>
-              <small>
-                {ROTULO[v.tipo] ?? 'Dados'}
-                {v.tipo === 'camera' && v.dados[0]?.ambiente
-                  ? ` • ${String(v.dados[0].ambiente)}`
-                  : ''}
-              </small>
-              <strong>{v.titulo}</strong>
-            </div>
-            <button onClick={() => sair(id)} aria-label={`Fechar ${v.titulo}`} title="Fechar">
-              <Fechar width={14} height={14} />
-            </button>
-          </header>
-          <div className="janela-corpo">
-            {v.tipo === 'camera' ? (
-              <CameraAoVivo id={String(v.dados[0]?.id ?? '')} />
-            ) : v.tipo === 'eventos' ? (
-              <ListaEventos dados={v.dados} />
-            ) : v.tipo === 'resumo' ? (
-              <ResumoAoVivo />
-            ) : v.tipo === 'atividade' ? (
-              <AtividadeAoVivo />
-            ) : v.tipo === 'dia' ? (
-              <DiaAoVivo />
-            ) : v.tipo === 'noticias' ? (
-              <NoticiasAoVivo tema={String(v.dados[0]?.tema ?? '')} abrir={abrir} />
-            ) : v.tipo === 'noticia' ? (
-              <NoticiaDetalhe d={v.dados[0] ?? {}} />
-            ) : (
-              <DesenhoVisual visual={v} />
-            )}
-          </div>
-        </Flutuante>
-      ))}
-    </div>
+    <>
+      {direita.length > 0 && (
+        <div className="janelas" aria-label="Janelas abertas pela Íris">
+          {direita.map(desenhar)}
+        </div>
+      )}
+      {esquerda.length > 0 && (
+        <div className="janelas janelas-noticias" aria-label="Notícias abertas pela Íris">
+          {esquerda.map(desenhar)}
+        </div>
+      )}
+    </>
   )
 }

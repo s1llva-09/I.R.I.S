@@ -1,6 +1,7 @@
 // Isolated UI fixture: no application IPC, cameras, network, speech or disk writes.
 /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/explicit-function-return-type -- Electron smoke-test preload. */
 const { contextBridge, ipcRenderer } = require('electron')
+const capaTeste = (cor) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${cor}"/><stop offset="1" stop-color="#061019"/></linearGradient></defs><rect width="320" height="200" fill="url(#g)"/><circle cx="230" cy="80" r="40" fill="#ffffff22"/></svg>`)
 
 const listeners = new Map()
 const noop = () => {}
@@ -86,8 +87,9 @@ const api = {
   aoGerarVisual: subscribe('visual'),
   aoMudarFala: subscribe('fala'),
   noticias: async () => ({ configurado: true, itens: [
-    { titulo: 'Exemplo de manchete de tecnologia para o teste de interface', url: 'https://exemplo.com/a', fonte: 'exemplo.com', resumo: 'Resumo simulado da matéria: o que aconteceu, quem está envolvido e por que importa, para conferir o trecho embaixo da manchete.', quando: new Date(Date.now() - 2 * 3600e3).toISOString() },
-    { titulo: 'Segunda manchete simulada, mais longa, para ver o corte em duas linhas dentro da janela', url: 'https://exemplo.com/b', fonte: 'noticias.exemplo', resumo: 'Outro trecho simulado.', quando: new Date(Date.now() - 25 * 60e3).toISOString() }
+    { titulo: 'Exemplo de manchete de tecnologia para o teste de interface', url: 'https://exemplo.com/a', fonte: 'exemplo.com', imagem: capaTeste('#1d6fa5'), resumo: 'Resumo simulado da matéria: o que aconteceu, quem está envolvido e por que importa, para conferir o trecho embaixo da manchete.', quando: new Date(Date.now() - 2 * 3600e3).toISOString() },
+    { titulo: 'Segunda manchete simulada, mais longa, para ver o corte em duas linhas dentro da janela', url: 'https://exemplo.com/b', fonte: 'noticias.exemplo', imagem: null, resumo: 'Outro trecho simulado.', quando: new Date(Date.now() - 25 * 60e3).toISOString() },
+    { titulo: 'Terceira manchete: chuva forte muda o trânsito na capital nesta quarta', url: 'https://exemplo.com/c', fonte: 'g1.exemplo', imagem: capaTeste('#a5541d'), resumo: 'Trecho da terceira matéria simulada.', quando: new Date(Date.now() - 5 * 3600e3).toISOString() }
   ] }),
   dia: async () => ({ clima: { cidade: 'Maceió', temperatura: 27, descricao: 'Poucas nuvens', minima: 24, maxima: 30, chuva: 10 }, climaErro: '', cpu: 23, memoria: 48, disco: 61, tarefas: [{ descricao: 'Resumo da proteção às 7h', status: 'pendente' }] }),
   aoDetectarInjecao: subscribe('injecao'),

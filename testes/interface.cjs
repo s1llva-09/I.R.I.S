@@ -527,15 +527,17 @@ if (!process.versions.electron) {
       await evaluate(`document.querySelector('.janela-noticia a').getAttribute('href')`),
       'https://exemplo.com/a'
     )
+    assert.equal(await evaluate(`document.querySelectorAll('.janelas-noticias .janela-noticias li').length`), 3, 'três cards de notícia')
+    assert.equal(await evaluate(`!!document.querySelector('.janela-noticia img')`), true, 'capa na notícia aberta')
     await delay(700)
     fs.writeFileSync(path.join(output, 'noticia-aberta-1380x900.png'), (await win.webContents.capturePage()).toPNG())
-    // Puxador do canto: a janela cresce para a esquerda e para baixo
+    // Puxador do canto (coluna das notícias: canto direito): a janela cresce para o lado e para baixo
     const antesTamanho = await evaluate(`(() => { const r=document.querySelector('.janela-noticia').closest('.janela').getBoundingClientRect(); return [r.width, r.height] })()`)
     await evaluate(`(() => {
       const g = document.querySelector('.janela-noticia').closest('.janela').querySelector('.janela-tamanho');
       const r = g.getBoundingClientRect(), o = { bubbles: true, pointerId: 8, clientX: r.left + 4, clientY: r.top + 4 };
       g.dispatchEvent(new PointerEvent('pointerdown', o));
-      g.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: o.clientX - 160, clientY: o.clientY + 90 }));
+      g.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: o.clientX + 160, clientY: o.clientY + 90 }));
       g.dispatchEvent(new PointerEvent('pointerup', o));
     })();0`)
     await delay(300)

@@ -2252,3 +2252,145 @@ textarea {
 .janela-tamanho:active {
   opacity: 1;
 }
+
+/* Últimas notícias: coluna à esquerda, três cards com a capa da matéria */
+.janelas.janelas-noticias {
+  right: auto;
+  left: 20px;
+  width: min(640px, calc(50% - 60px));
+}
+.janelas-noticias .janela {
+  align-self: flex-start;
+}
+.janelas-noticias .janela-noticias {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+}
+.janelas-noticias .janela-noticias li,
+.janelas-noticias .janela-noticias li:first-child {
+  border: 1px solid var(--color-fio);
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgb(6 16 25 / 0.55);
+  transition:
+    border-color 160ms,
+    translate 160ms;
+}
+.janelas-noticias .janela-noticias li:hover {
+  border-color: rgb(53 224 242 / 0.45);
+  translate: 0 -2px;
+}
+.janelas-noticias .janela-noticias button {
+  align-content: start;
+  height: 100%;
+  padding: 0 0 12px;
+  gap: 6px;
+}
+.janelas-noticias .janela-noticias button:hover {
+  background: none;
+}
+.janelas-noticias .janela-noticias img,
+.janelas-noticias .janela-noticias i {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  margin-bottom: 4px;
+  font-style: normal;
+  font-family: var(--font-display);
+  font-size: 28px;
+  color: rgb(53 224 242 / 0.6);
+  background: radial-gradient(circle at 30% 20%, rgb(53 224 242 / 0.18), transparent 60%), #0a1823;
+}
+.janelas-noticias .janela-noticias small,
+.janelas-noticias .janela-noticias span,
+.janelas-noticias .janela-noticias em {
+  padding: 0 11px;
+}
+.janelas-noticias .janela-noticias span {
+  -webkit-line-clamp: 3;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.janelas-noticias .janela-noticias em {
+  -webkit-line-clamp: 3;
+  font-size: 11px;
+}
+.janela-noticia img {
+  width: calc(100% + 32px);
+  margin: -14px -16px 4px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  max-height: 260px;
+}
+/* A coluna das notícias não divide altura com a pilha da direita. */
+.janelas-noticias .janela:has(.janela-noticias) {
+  flex-shrink: 0;
+  min-height: 0;
+}
+.janelas-noticias .janela:has(.janela-noticias) .janela-corpo {
+  max-height: none;
+  overflow: visible;
+}
+@media (max-width: 1100px) {
+  .janelas.janelas-noticias {
+    width: min(460px, calc(100% - 440px));
+  }
+  .janelas-noticias .janela-noticias {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.janelas-noticias .janela-tamanho {
+  left: auto;
+  right: 0;
+  transform: none;
+  cursor: nwse-resize;
+}
+.janelas-noticias .janela.is-medida {
+  align-self: flex-start;
+}
+/* Tamanho escolhido à mão não passa da tela quando ela encolhe. */
+.janelas-noticias .janela.is-medida {
+  max-width: calc(100vw - 140px);
+}
+/* A coluna das notícias para antes do orbe e acima do campo de comando. */
+.janelas.janelas-noticias {
+  width: min(620px, calc(50% - 190px));
+  max-height: calc(100% - 118px);
+}
+.janelas-noticias .janela-noticias span {
+  font-size: 12px;
+}
+.janela-noticia img {
+  max-height: 170px;
+}
+.janelas-noticias .janela:has(.janela-noticia) {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 1;
+  min-height: 130px;
+}
+.janelas-noticias .janela:has(.janela-noticia) .janela-alca {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.janelas-noticias .janela:has(.janela-noticia) .janela-corpo {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+@media (max-width: 1100px) {
+  .janelas.janelas-noticias {
+    width: min(460px, calc(100% - 440px));
+  }
+}
+/* Tamanho escolhido à mão vale mais que o encolher automático. */
+.janelas-noticias .janela.is-medida:has(.janela-noticia) {
+  flex-shrink: 0;
+}

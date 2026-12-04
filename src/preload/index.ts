@@ -73,7 +73,7 @@ const api = {
     tema?: string
   ): Promise<{
     configurado: boolean
-    itens: { titulo: string; url: string; fonte: string; quando: string | null; resumo: string }[]
+    itens: { titulo: string; url: string; fonte: string; quando: string | null; resumo: string; imagem: string | null }[]
     erro?: string
   }> => ipcRenderer.invoke('noticias:ler', tema),
 
