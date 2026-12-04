@@ -683,6 +683,7 @@ export default function App(): JSX.Element {
             <Janelas
               janelas={janelas}
               fechar={(id) => setJanelas((js) => js.filter((j) => j.id !== id))}
+              abrir={(v) => abrirJanela(v, 0, false)}
             />
             {/*
         Vazio, a abertura fica centrada na vertical. Ancorada no topo sobrava

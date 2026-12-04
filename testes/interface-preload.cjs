@@ -86,8 +86,8 @@ const api = {
   aoGerarVisual: subscribe('visual'),
   aoMudarFala: subscribe('fala'),
   noticias: async () => ({ configurado: true, itens: [
-    { titulo: 'Exemplo de manchete de tecnologia para o teste de interface', url: 'https://exemplo.com/a', fonte: 'exemplo.com', quando: new Date(Date.now() - 2 * 3600e3).toISOString() },
-    { titulo: 'Segunda manchete simulada, mais longa, para ver o corte em duas linhas dentro da janela', url: 'https://exemplo.com/b', fonte: 'noticias.exemplo', quando: new Date(Date.now() - 25 * 60e3).toISOString() }
+    { titulo: 'Exemplo de manchete de tecnologia para o teste de interface', url: 'https://exemplo.com/a', fonte: 'exemplo.com', resumo: 'Resumo simulado da matéria: o que aconteceu, quem está envolvido e por que importa, para conferir o trecho embaixo da manchete.', quando: new Date(Date.now() - 2 * 3600e3).toISOString() },
+    { titulo: 'Segunda manchete simulada, mais longa, para ver o corte em duas linhas dentro da janela', url: 'https://exemplo.com/b', fonte: 'noticias.exemplo', resumo: 'Outro trecho simulado.', quando: new Date(Date.now() - 25 * 60e3).toISOString() }
   ] }),
   dia: async () => ({ clima: { cidade: 'Maceió', temperatura: 27, descricao: 'Poucas nuvens', minima: 24, maxima: 30, chuva: 10 }, climaErro: '', cpu: 23, memoria: 48, disco: 61, tarefas: [{ descricao: 'Resumo da proteção às 7h', status: 'pendente' }] }),
   aoDetectarInjecao: subscribe('injecao'),

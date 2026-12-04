@@ -184,6 +184,8 @@ export default function Config({
                   cfg={cfg}
                   salvo={salvo}
                   alterar={alterar}
+                  sugestoes={MODELOS_SUGERIDOS}
+                  dica="Clique para ver sugestões. Os :free não custam nada, mas têm limite de uso por dia."
                 />
                 <Campo
                   id="llmModeloVisao"
@@ -191,6 +193,7 @@ export default function Config({
                   cfg={cfg}
                   salvo={salvo}
                   alterar={alterar}
+                  sugestoes={MODELOS_SUGERIDOS}
                   dica="Usado para analisar capturas de tela. Escolha um modelo que aceite imagens."
                 />
                 <Campo
@@ -545,7 +548,8 @@ function Campo({
   alterar,
   dica,
   converter,
-  exibir
+  exibir,
+  sugestoes
 }: {
   id: string
   rotulo: string
@@ -555,6 +559,8 @@ function Campo({
   dica?: string
   converter?: (texto: string) => unknown
   exibir?: (valor: unknown) => string
+  /** Valores sugeridos (datalist): continua aceitando qualquer texto. */
+  sugestoes?: string[]
 }): JSX.Element {
   const atual = exibir ? exibir(cfg[id]) : String(cfg[id] ?? '')
 
@@ -574,13 +580,37 @@ function Campo({
         aria-labelledby={`rotulo-${id}`}
         aria-describedby={dica ? `dica-${id}` : undefined}
         defaultValue={atual}
+        list={sugestoes ? `lista-${id}` : undefined}
         onBlur={(e) => {
           if (e.target.value === atual) return
           alterar(id, converter ? converter(e.target.value) : e.target.value)
         }}
         className="w-full border border-fio bg-sulco px-3 py-2 font-mono text-[13px] text-tinta outline-none transition-colors focus:border-sinal"
       />
+      {sugestoes && (
+        <datalist id={`lista-${id}`}>
+          {sugestoes.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      )}
       {dica && <Dica id={`dica-${id}`}>{dica}</Dica>}
     </div>
   )
 }
+
+/**
+ * Modelos da OpenRouter com ferramentas (a Íris depende delas), conferidos no
+ * catálogo em dez/2026. Grátis primeiro; depois os pagos baratos e os de topo.
+ */
+const MODELOS_SUGERIDOS = [
+  'nvidia/nemotron-3.5-super-vl:free',
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'google/gemma-4-31b-it:free',
+  'deepseek/deepseek-v4.1-flash-1017',
+  'anthropic/claude-haiku-5.5',
+  'openai/gpt-6-luna',
+  'tencent/hy4-flash',
+  'anthropic/claude-sonnet-5.5',
+  'google/gemini-4-hydrogen'
+]

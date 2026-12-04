@@ -95,7 +95,33 @@ export async function buscar(
   }
 }
 
-export type Noticia = { titulo: string; url: string; fonte: string; quando: string | null }
+export type Noticia = {
+  titulo: string
+  url: string
+  fonte: string
+  quando: string | null
+  /** Trecho do texto da matéria (Tavily), para mostrar do que ela trata. */
+  resumo: string
+}
+
+/**
+ * Página inicial ou de lista ("Últimas notícias – CartaCapital") não é notícia:
+ * o título é genérico e o caminho da URL é curto. Fica de fora.
+ */
+function ehMateria(titulo: string, url: string): boolean {
+  if (
+    /^(últimas|principais|todas as) not[ií]cias|not[ií]cias (de|do) (hoje|dia)|^home$/i.test(
+      titulo.trim()
+    )
+  )
+    return false
+  try {
+    const caminho = new URL(url).pathname.split('/').filter(Boolean)
+    return caminho.length >= 2 || (caminho[0] ?? '').length > 25
+  } catch {
+    return false
+  }
+}
 
 /**
  * Manchetes recentes pelo modo `news` da Tavily (últimos 2 dias).
@@ -117,17 +143,19 @@ export async function noticias(tema = ''): Promise<Noticia[]> {
       query: tema.trim() ? `${tema.trim()} notícias` : 'principais notícias do Brasil hoje',
       topic: 'news',
       days: 2,
-      max_results: 6,
+      // Pede mais do que mostra: páginas iniciais e de lista são descartadas.
+      max_results: 12,
       search_depth: 'basic'
     }),
     signal: AbortSignal.timeout(15000)
   })
   if (!r.ok) throw new Error(`Tavily respondeu ${r.status}.`)
   const dados = (await r.json()) as {
-    results?: { title?: string; url?: string; published_date?: string }[]
+    results?: { title?: string; url?: string; published_date?: string; content?: string }[]
   }
   const itens = (dados.results ?? [])
-    .filter((x) => x.title && x.url)
+    .filter((x) => x.title && x.url && ehMateria(x.title, x.url))
+    .slice(0, 6)
     .map((x) => {
       let fonte = ''
       try {
@@ -140,7 +168,8 @@ export async function noticias(tema = ''): Promise<Noticia[]> {
         titulo: x.title!.slice(0, 200),
         url: x.url!,
         fonte,
-        quando: quando && !isNaN(quando.getTime()) ? quando.toISOString() : null
+        quando: quando && !isNaN(quando.getTime()) ? quando.toISOString() : null,
+        resumo: (x.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 700)
       }
     })
   cacheNoticias.set(chaveCache, { em: Date.now(), itens })

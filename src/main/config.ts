@@ -58,7 +58,8 @@ type Config = {
  */
 const PADRAO: Config = {
   llmChave: import.meta.env.MAIN_VITE_LLM_KEY ?? '',
-  llmModelo: import.meta.env.MAIN_VITE_LLM_MODELO ?? 'nvidia/nemotron-3-super-120b-a12b:free',
+  // Grátis, com ferramentas e visão (dez/2026). O nemotron-3-super:free saiu da OpenRouter.
+  llmModelo: import.meta.env.MAIN_VITE_LLM_MODELO ?? 'nvidia/nemotron-3.5-super-vl:free',
   /**
    * O modelo usado SÓ no turno em que há um print no contexto.
    *
@@ -67,8 +68,8 @@ const PADRAO: Config = {
    * descreve a tela de cabeça, com a mesma confiança de sempre. É a falha
    * mais cara que o ver_tela pode ter, porque parece resposta.
    */
-  llmModeloVisao: 'google/gemma-4-31b-it:free',
-  llmReservas: ['google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'],
+  llmModeloVisao: 'nvidia/nemotron-3.5-super-vl:free',
+  llmReservas: ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3-ultra-550b-a55b:free'],
   // Lê do .env igual à chave do LLM: sem isto, colar a chave no .env não
   // fazia nada e a única entrada era o campo em Ajustes.
   tavilyChave: import.meta.env.MAIN_VITE_TAVILY_KEY ?? '',
@@ -184,9 +185,13 @@ function disponivel(): boolean {
   }
 }
 
+const MODELOS_RETIRADOS = new Set(['nvidia/nemotron-3-super-120b-a12b:free'])
+
 export function ler<K extends keyof Config>(chave: K): Config[K] {
   const bruto = lerConfig(chave)
   if (bruto === undefined || bruto === null) return PADRAO[chave]
+  // Modelo gravado que a OpenRouter tirou do ar: cai no padrão em vez de falhar toda conversa.
+  if (typeof bruto === 'string' && MODELOS_RETIRADOS.has(bruto)) return PADRAO[chave]
 
   if (SECRETAS.has(chave)) {
     const claro = decifrar(String(bruto))

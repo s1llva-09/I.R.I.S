@@ -26,6 +26,7 @@ const ROTULO: Record<Visual['tipo'], string> = {
   atividade: 'Proteção',
   dia: 'Hoje',
   noticias: 'Radar',
+  noticia: 'Notícia',
   navegar: 'Tela'
 }
 
@@ -40,8 +41,43 @@ function haQuanto(iso: string | null): string {
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 }
 
-/** Manchetes como texto puro (são de terceiros); o link abre no navegador. */
-function NoticiasAoVivo({ tema }: { tema: string }): JSX.Element {
+/** Só http(s): o link vem de um site de terceiros. */
+const linkSeguro = (url: string): string | undefined => {
+  try {
+    return ['https:', 'http:'].includes(new URL(url).protocol) ? url : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A notícia aberta numa janela própria: assunto inteiro, e o link para a matéria. */
+function NoticiaDetalhe({ d }: { d: Record<string, unknown> }): JSX.Element {
+  const url = linkSeguro(String(d.url ?? ''))
+  return (
+    <div className="janela-noticia">
+      <small>
+        {String(d.fonte ?? '')}
+        {d.quando ? ` · ${haQuanto(String(d.quando))}` : ''}
+      </small>
+      <h3>{String(d.titulo ?? '')}</h3>
+      <p>{String(d.resumo ?? '') || 'A fonte não trouxe um resumo desta matéria.'}</p>
+      {url && (
+        <a className="security-button" href={url} target="_blank" rel="noreferrer">
+          Ler a matéria completa
+        </a>
+      )}
+    </div>
+  )
+}
+
+/** Manchetes como texto puro (são de terceiros); clicar abre a notícia numa janela. */
+function NoticiasAoVivo({
+  tema,
+  abrir
+}: {
+  tema: string
+  abrir: (v: Visual) => void
+}): JSX.Element {
   const [n, setN] = useState<Noticias | null>(null)
   useEffect(() => {
     let vivo = true
@@ -66,13 +102,19 @@ function NoticiasAoVivo({ tema }: { tema: string }): JSX.Element {
     <ol className="janela-noticias">
       {n.itens.map((item, i) => (
         <li key={item.url} style={{ '--i': i } as CSSProperties}>
-          <a href={item.url} target="_blank" rel="noreferrer">
+          <button
+            type="button"
+            onClick={() =>
+              abrir({ tipo: 'noticia', titulo: item.fonte || 'Notícia', dados: [item] })
+            }
+          >
             <small>
               {item.fonte}
               {item.quando && ` · ${haQuanto(item.quando)}`}
             </small>
             <span>{item.titulo}</span>
-          </a>
+            {item.resumo && <em>{item.resumo}</em>}
+          </button>
         </li>
       ))}
     </ol>
@@ -375,14 +417,21 @@ function Flutuante({
   const [pos, setPos] = useState({ x: 0, y: 0 })
   const [z, setZ] = useState(topo)
   const inicio = useRef<{ x: number; y: number; px: number; py: number } | null>(null)
+  // Tamanho escolhido pelo puxador (canto inferior esquerdo: as janelas ficam à
+  // direita, então crescer para a esquerda é o natural). null = automático.
+  const [medida, setMedida] = useState<{ w: number; h: number } | null>(null)
+  const puxando = useRef<{ x: number; y: number; w: number; h: number } | null>(null)
+  const caixa = useRef<HTMLElement>(null)
   return (
     <section
-      className={`janela ${inicio.current ? 'is-arrastando' : ''} ${saindo ? 'is-saindo' : ''} ${deOrbe ? 'de-orbe' : ''}`}
+      ref={caixa}
+      className={`janela ${inicio.current ? 'is-arrastando' : ''} ${saindo ? 'is-saindo' : ''} ${deOrbe ? 'de-orbe' : ''} ${medida ? 'is-medida' : ''}`}
       aria-label={titulo}
       style={{
         transform: `translate(${pos.x}px, ${pos.y}px)`,
         zIndex: z,
-        animationDelay: `${atraso}ms`
+        animationDelay: `${atraso}ms`,
+        ...(medida ? { width: medida.w, height: medida.h } : {})
       }}
       onPointerDown={() => setZ(++topo)}
     >
@@ -410,16 +459,47 @@ function Flutuante({
       >
         {children}
       </div>
+      <span
+        className="janela-tamanho"
+        role="separator"
+        aria-label={`Redimensionar ${titulo}`}
+        title="Arraste para mudar o tamanho · duplo clique volta ao automático"
+        onDoubleClick={() => setMedida(null)}
+        onPointerDown={(e) => {
+          e.stopPropagation()
+          const r = caixa.current?.getBoundingClientRect()
+          if (!r) return
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId)
+          } catch {
+            // ponteiro sintético
+          }
+          puxando.current = { x: e.clientX, y: e.clientY, w: r.width, h: r.height }
+        }}
+        onPointerMove={(e) => {
+          const p = puxando.current
+          if (!p) return
+          setMedida({
+            w: Math.min(window.innerWidth * 0.75, Math.max(300, p.w - (e.clientX - p.x))),
+            h: Math.min(window.innerHeight - 160, Math.max(140, p.h + (e.clientY - p.y)))
+          })
+        }}
+        onPointerUp={() => (puxando.current = null)}
+        onPointerCancel={() => (puxando.current = null)}
+      />
     </section>
   )
 }
 
 export default function Janelas({
   janelas,
-  fechar
+  fechar,
+  abrir
 }: {
   janelas: Janela[]
   fechar: (id: number) => void
+  /** Abre outra janela (ex.: uma notícia da lista). */
+  abrir: (v: Visual) => void
 }): JSX.Element | null {
   // Fechar anima a saída (200 ms) antes de tirar a janela da lista.
   const [saindo, setSaindo] = useState<Set<number>>(() => new Set())
@@ -471,7 +551,9 @@ export default function Janelas({
             ) : v.tipo === 'dia' ? (
               <DiaAoVivo />
             ) : v.tipo === 'noticias' ? (
-              <NoticiasAoVivo tema={String(v.dados[0]?.tema ?? '')} />
+              <NoticiasAoVivo tema={String(v.dados[0]?.tema ?? '')} abrir={abrir} />
+            ) : v.tipo === 'noticia' ? (
+              <NoticiaDetalhe d={v.dados[0] ?? {}} />
             ) : (
               <DesenhoVisual visual={v} />
             )}

@@ -518,6 +518,31 @@ if (!process.versions.electron) {
     assert.ok(antesArraste - depoisArraste > 100, `janela arrasta (${antesArraste} → ${depoisArraste})`)
     await evaluate(`document.querySelector('.janela header button').click()`)
     await waitFor(`document.querySelectorAll('.janela').length === 2`, 'fechar uma janela')
+    // Notícias: a manchete traz o trecho e, clicada, abre a matéria numa janela própria
+    await evaluate(`window.__uiTest.emit('visual', { tipo:'noticias', titulo:'Radar', dados:[{ tema:'' }] });0`)
+    await waitFor(`document.querySelector('.janela-noticias em')`, 'trecho da notícia')
+    await evaluate(`document.querySelector('.janela-noticias button').click();0`)
+    await waitFor(`document.querySelector('.janela-noticia h3')?.textContent.includes('manchete de tecnologia')`, 'notícia aberta')
+    assert.equal(
+      await evaluate(`document.querySelector('.janela-noticia a').getAttribute('href')`),
+      'https://exemplo.com/a'
+    )
+    await delay(700)
+    fs.writeFileSync(path.join(output, 'noticia-aberta-1380x900.png'), (await win.webContents.capturePage()).toPNG())
+    // Puxador do canto: a janela cresce para a esquerda e para baixo
+    const antesTamanho = await evaluate(`(() => { const r=document.querySelector('.janela-noticia').closest('.janela').getBoundingClientRect(); return [r.width, r.height] })()`)
+    await evaluate(`(() => {
+      const g = document.querySelector('.janela-noticia').closest('.janela').querySelector('.janela-tamanho');
+      const r = g.getBoundingClientRect(), o = { bubbles: true, pointerId: 8, clientX: r.left + 4, clientY: r.top + 4 };
+      g.dispatchEvent(new PointerEvent('pointerdown', o));
+      g.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: o.clientX - 160, clientY: o.clientY + 90 }));
+      g.dispatchEvent(new PointerEvent('pointerup', o));
+    })();0`)
+    await delay(300)
+    const depoisTamanho = await evaluate(`(() => { const r=document.querySelector('.janela-noticia').closest('.janela').getBoundingClientRect(); return [r.width, r.height] })()`)
+    assert.ok(depoisTamanho[0] - antesTamanho[0] > 120, `janela alarga (${antesTamanho} → ${depoisTamanho})`)
+    assert.ok(depoisTamanho[1] - antesTamanho[1] > 60, `janela cresce (${antesTamanho} → ${depoisTamanho})`)
+    fs.writeFileSync(path.join(output, 'janela-redimensionada-1380x900.png'), (await win.webContents.capturePage()).toPNG())
     win.setContentSize(700, 650)
     await waitFor('window.innerWidth === 700', 'volta ao compacto')
     await click('.sidebar button[title="Segurança"]')
