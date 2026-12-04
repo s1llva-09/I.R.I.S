@@ -34,7 +34,8 @@
     "teste:nuvem": "electron-vite build && electron out/main/teste-nuvem.js",
     "teste:interface": "npm run build && node testes/interface.cjs",
     "teste:vigilancia": "electron-vite build && node testes/vigilancia.cjs",
-    "teste:detector": "electron-vite build && node testes/detector.cjs"
+    "teste:detector": "electron-vite build && node testes/detector.cjs",
+    "teste:voz": "node --test testes/voz.cjs"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",

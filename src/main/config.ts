@@ -28,8 +28,11 @@ type Config = {
   /** Supabase da I.R.I.S: banco principal na nuvem (contas, grupos, eventos, aprovações). */
   nuvemUrl: string
   nuvemChave: string
-  /** Conta de serviço do Firebase (JSON) para os alertas do app Android. */
   atalho: string
+  /** Cidade do clima no "Seu dia" (Open-Meteo). Vazio = sem clima. */
+  cidade: string
+  /** Escuta contínua: "Íris, …" sem clicar no microfone. Opt-in: microfone sempre aberto. */
+  escutaContinua: boolean
   tetoDiario: number
   limiarRisco: number
   vozAtiva: boolean
@@ -74,6 +77,8 @@ const PADRAO: Config = {
   nuvemUrl: import.meta.env.MAIN_VITE_NUVEM_URL ?? '',
   nuvemChave: import.meta.env.MAIN_VITE_NUVEM_CHAVE ?? '',
   atalho: 'Control+Space',
+  cidade: '',
+  escutaContinua: false,
   tetoDiario: Number(import.meta.env.MAIN_VITE_TETO_DIARIO ?? 45),
   limiarRisco: 3,
   vozAtiva: true,

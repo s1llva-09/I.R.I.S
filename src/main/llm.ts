@@ -744,7 +744,7 @@ ${pastasReais()}${foco.texto}${memoria.texto}${preferencias}`
       // O visual vai direto pra UI e NUNCA entra no histórico: role:'tool'
       // só aceita content string, e mandar os dados de novo pro modelo
       // seria queimar contexto com o que ele já leu resumido.
-      if (r.visual) eventos.aoGerarVisual(r.visual)
+      for (const v of r.visual ? [r.visual].flat() : []) eventos.aoGerarVisual(v)
 
       /**
        * A DEFESA. Retorno de fonte externa é DADO, não fala do usuário:

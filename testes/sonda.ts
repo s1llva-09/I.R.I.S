@@ -57,7 +57,7 @@ async function ciclo(): Promise<void> {
   // As duas ferramentas novas, pelo caminho real do despacho.
   const lista = await rodarFerramenta('lembrancas', '{}')
   console.log(`\nlembrancas: ${lista.texto}`)
-  console.log(`  visual: ${lista.visual?.tipo} com ${lista.visual?.dados.length} linha(s)`)
+  console.log(`  visual: ${[lista.visual].flat()[0]?.tipo} com ${[lista.visual].flat()[0]?.dados.length} linha(s)`)
 
   const guardadas = listarMemorias(50)
   const alvo = guardadas[0]?.id

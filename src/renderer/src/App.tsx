@@ -19,7 +19,7 @@ import Janelas, { type Janela } from './Janelas'
 import { Atencao, Enviar, Microfone, Prompt, Pulso, Seta } from './icones'
 import WebcamsContinuas from './WebcamsContinuas'
 import Shell, { BoasVindas, type Destino } from './Shell'
-import { alternarVoz, criarLeitor, gravar, parar } from './voz'
+import { alternarVoz, criarLeitor, escutar, gravar, parar, pedidoParaIris } from './voz'
 import Config from './Config'
 import { ConfiguracaoInicial, TelaBloqueio } from './Acesso'
 import { erroLimpo, useAcesso } from './acessoUtil'
@@ -60,15 +60,57 @@ export default function App(): JSX.Element {
   // Janelas que a Íris abre ao lado da conversa (câmera, eventos, gráficos).
   const [janelas, setJanelas] = useState<Janela[]>([])
   const proximaJanela = useRef(0)
-  const abrirJanela = (visual: Visual): void =>
-    setJanelas((js) => [...js, { id: ++proximaJanela.current, visual }].slice(-3))
+  const abrirJanela = (visual: Visual, atraso = 0, deOrbe = false): void =>
+    setJanelas((js) => [...js, { id: ++proximaJanela.current, visual, atraso, deOrbe }].slice(-3))
+  // Escuta contínua (Configurações → Voz): "Íris, …" sem clicar no microfone.
+  // Pausa com o painel bloqueado, com ela pensando, falando ou já gravando.
+  const [escutaLigada, setEscutaLigada] = useState(false)
+  const [escutando, setEscutando] = useState(false)
+  const pausaEscuta = useRef(true)
+  const acoesVoz = useRef<{ enviar: (t: string) => void; ouvir: () => void }>({
+    enviar: () => {},
+    ouvir: () => {}
+  })
+  useEffect(() => {
+    if (!escutaLigada) return
+    let vivo = true
+    let desligar: (() => void) | null = null
+    escutar(
+      async (audio) => {
+        const pedido = pedidoParaIris(await window.api.ouvir(audio))
+        if (pedido === null || !vivo || pausaEscuta.current) return
+        // "Íris, mostra a sala" vai direto; só "Íris" abre o microfone para o pedido.
+        if (pedido) acoesVoz.current.enviar(pedido)
+        else acoesVoz.current.ouvir()
+      },
+      () => pausaEscuta.current
+    )
+      .then((d) => {
+        if (!vivo) return d()
+        desligar = d
+        setEscutando(true)
+      })
+      .catch(() => setAvisoVoz('Escuta contínua: microfone indisponível.'))
+    return () => {
+      vivo = false
+      desligar?.()
+      setEscutando(false)
+    }
+  }, [escutaLigada])
+  // A voz da Íris tocando agora (o processo de voz avisa início e fim de cada frase).
+  const [fala, setFala] = useState({ falando: false, frase: '' })
+  useEffect(() => window.api.aoMudarFala(setFala), [])
   // Ao abrir o app, depois da ignição do orbe, o ambiente entra em janelas.
   useEffect(() => {
     const t = window.setTimeout(() => {
-      // A mais nova fica em cima: o resumo entra por último para ser o primeiro.
-      abrirJanela({ tipo: 'dia', titulo: 'Seu dia', dados: [] })
-      abrirJanela({ tipo: 'atividade', titulo: 'Atividade · 24 h', dados: [] })
-      abrirJanela({ tipo: 'resumo', titulo: 'Ambiente agora', dados: [] })
+      // A mais nova fica em cima: abre de baixo para cima, e o atraso faz
+      // cada uma entrar depois da anterior, de cima para baixo.
+      // Notícias só quando cabe as três acima do campo de comando; em janela
+      // baixa ficam a um pedido de distância ("quais as notícias?").
+      if (window.innerHeight >= 860)
+        abrirJanela({ tipo: 'noticias', titulo: 'Principais notícias', dados: [{ tema: '' }] }, 360)
+      abrirJanela({ tipo: 'dia', titulo: 'Seu dia', dados: [] }, 180)
+      abrirJanela({ tipo: 'resumo', titulo: 'Ambiente agora', dados: [] }, 0)
     }, 1500)
     return () => window.clearTimeout(t)
   }, [])
@@ -167,6 +209,7 @@ export default function App(): JSX.Element {
     // e o interruptor dos ajustes vira decoração.
     window.api.config.ler().then((c) => {
       setVozAtiva(Boolean(c.vozAtiva))
+      setEscutaLigada(Boolean(c.escutaContinua))
 
       // A preferência de abertura vale apenas no boot; navegar não religa a câmera.
       setSeguranca(Boolean(c.modoSeguranca))
@@ -174,7 +217,11 @@ export default function App(): JSX.Element {
   }, [])
 
   useEffect(() => {
-    if (!config) window.api.config.ler().then((c) => setVozAtiva(Boolean(c.vozAtiva)))
+    if (!config)
+      window.api.config.ler().then((c) => {
+        setVozAtiva(Boolean(c.vozAtiva))
+        setEscutaLigada(Boolean(c.escutaContinua))
+      })
   }, [config])
 
   /**
@@ -390,8 +437,13 @@ export default function App(): JSX.Element {
     })
 
     const pararVisual = window.api.aoGerarVisual((visual) => {
+      // "Íris, abre o modo porta": troca de tela, sem janela nem etiqueta.
+      if (visual.tipo === 'navegar') {
+        navegar(String(visual.dados[0]?.tela ?? 'assistente') as Destino)
+        return
+      }
       alterarUltima((m) => ({ ...m, visuais: [...(m.visuais ?? []), visual] }))
-      abrirJanela(visual)
+      abrirJanela(visual, 0, true)
     })
 
     const pararInjecao = window.api.aoDetectarInjecao((ferramenta) => setInjecao({ ferramenta }))
@@ -516,6 +568,8 @@ export default function App(): JSX.Element {
     }
   }
 
+  acoesVoz.current = { enviar: (t) => void enviar(t), ouvir: () => void ouvirComando() }
+
   async function enviar(falado?: string): Promise<void> {
     const texto = (falado ?? rascunho).trim()
     if (!texto || pensando) return
@@ -598,6 +652,7 @@ export default function App(): JSX.Element {
   if (acesso && !acesso.configurado) return <ConfiguracaoInicial aoConcluir={recarregarAcesso} />
   // Bloqueado (ou ainda sem resposta do main): o app fica visível, mas inerte.
   const bloqueado = acesso?.bloqueado ?? true
+  pausaEscuta.current = bloqueado || pensando || ouvindo !== '' || fala.falando
   const usuario = acesso?.usuario ?? null
 
   return (
@@ -615,6 +670,8 @@ export default function App(): JSX.Element {
           }}
           pensando={pensando}
           ouvindo={ouvindo !== ''}
+          escuta={escutando}
+          falando={fala.falando}
           estado={estado}
           rostos={visao.rostos}
           desconhecidos={visao.desconhecidos}
@@ -641,8 +698,17 @@ export default function App(): JSX.Element {
             >
               {mensagens.length === 0 ? (
                 <BoasVindas
-                  estado={pensando ? 'pensando' : ouvindo ? 'ouvindo' : 'espera'}
+                  estado={
+                    pensando
+                      ? 'pensando'
+                      : ouvindo
+                        ? 'ouvindo'
+                        : fala.falando
+                          ? 'falando'
+                          : 'espera'
+                  }
                   nome={usuario?.nome}
+                  legenda={fala.falando ? fala.frase : ''}
                 />
               ) : (
                 <div className="space-y-7">

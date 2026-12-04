@@ -42,8 +42,12 @@ Referência pedida: assistentes no estilo Jarvis. Ela se traduz em:
 - **Orbe** na abertura do Assistente ([Marca.tsx](src/renderer/src/Marca.tsx)):
   anéis em volta do símbolo. Ao abrir, ignição (anéis em sequência, uma
   varredura, o olho pisca). Em repouso gira devagar — exceção pedida pelo
-  usuário à regra de não mover em repouso; acelera processando e pulsa com o
-  microfone aberto. Abaixo dele, só leituras reais (proteção, câmeras,
+  usuário à regra de não mover em repouso; acelera processando, pulsa com o
+  microfone aberto e pulsa no ritmo da fala enquanto ela fala (com a frase
+  atual como legenda). Cada estado vem de um sinal real do processo de voz.
+- **Janelas**: entram uma a uma, crescendo de 86% com um pulso de brilho
+  ciano; as abertas pela Íris na conversa brotam do orbe. Saem encolhendo em
+  200 ms. Arrastáveis pelo cabeçalho. Abaixo dele, só leituras reais (proteção, câmeras,
   alertas, cota) e o gráfico de detecções por hora.
 
 ## Cor

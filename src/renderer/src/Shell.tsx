@@ -24,6 +24,8 @@ export default function Shell({
   alternarVoz,
   pensando,
   ouvindo = false,
+  falando = false,
+  escuta = false,
   estado,
   rostos,
   desconhecidos,
@@ -39,6 +41,10 @@ export default function Shell({
   pensando: boolean
   /** Microfone aberto ou transcrevendo um comando de voz. */
   ouvindo?: boolean
+  /** A voz da Íris tocando agora. */
+  falando?: boolean
+  /** Escuta contínua ligada: microfone aberto esperando "Íris". */
+  escuta?: boolean
   estado: Awaited<ReturnType<typeof window.api.estado>> | null
   rostos: number
   desconhecidos: number
@@ -197,13 +203,17 @@ export default function Shell({
             </div>
             <div className="workspace-tools">
               {capturando && <span className="capture-label">Capturando tela</span>}
-              <span className={`engine-state ${pensando || ouvindo ? 'is-thinking' : ''}`}>
+              {/* Indicação persistente (DESIGN.md): microfone aberto não pode ser segredo. */}
+              {escuta && <span className="capture-label">Microfone aberto · diga “Íris”</span>}
+              <span
+                className={`engine-state ${pensando || ouvindo || falando ? 'is-thinking' : ''}`}
+              >
                 {pensando ? (
                   <Arco width={12} height={12} className="arco" />
                 ) : (
                   <span className="status-dot" />
                 )}
-                {pensando ? 'Processando' : ouvindo ? 'Ouvindo' : 'Em espera'}
+                {pensando ? 'Processando' : ouvindo ? 'Ouvindo' : falando ? 'Falando' : 'Em espera'}
               </span>
               <button
                 className="icon-button"
@@ -242,7 +252,8 @@ export default function Shell({
 const ROTULO_ESTADO: Record<EstadoIris, string> = {
   espera: 'Em espera',
   ouvindo: 'Ouvindo',
-  pensando: 'Processando'
+  pensando: 'Processando',
+  falando: 'Falando'
 }
 
 function saudacao(hora: number): string {
@@ -253,7 +264,16 @@ function saudacao(hora: number): string {
 }
 
 /** A abertura: o orbe vivo e a saudação. Os dados abrem em janelas (Janelas.tsx). */
-export function BoasVindas({ estado, nome }: { estado: EstadoIris; nome?: string }): JSX.Element {
+export function BoasVindas({
+  estado,
+  nome,
+  legenda = ''
+}: {
+  estado: EstadoIris
+  nome?: string
+  /** A frase que ela está falando agora (vira legenda sob o orbe). */
+  legenda?: string
+}): JSX.Element {
   return (
     <div className="welcome">
       <h1 className="sr-only">Assistente</h1>
@@ -264,6 +284,9 @@ export function BoasVindas({ estado, nome }: { estado: EstadoIris; nome?: string
       <p className="welcome-saudacao">
         {saudacao(new Date().getHours())}
         {nome ? `, ${nome.split(' ')[0]}` : ''}.
+      </p>
+      <p className="welcome-legenda" aria-live="polite" key={legenda}>
+        {legenda}
       </p>
     </div>
   )

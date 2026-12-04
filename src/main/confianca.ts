@@ -57,6 +57,8 @@ export const FONTES_EXTERNAS = new Set([
    * a pergunta certa. É a única fonte externa que não exige nenhum pé dentro.
    */
   'buscar_web',
+  'mostrar_noticias',
+  'resumo_do_dia',
 
   /**
    * Nome de produto é digitado por QUALQUER usuário do site de estoque —

@@ -18,6 +18,22 @@ import { ler } from './config'
 let ps: ChildProcess | null = null
 
 /**
+ * QUANDO ela está falando. O Speak bloqueia dentro do PowerShell, então cada
+ * frase escreve "I n" antes e "F n" depois na saída padrão; daqui sai o
+ * estado que o orbe mostra (pulsando) e a frase atual, que vira legenda.
+ */
+let seq = 0
+const frases = new Map<number, string>()
+let ouvinte: ((e: { falando: boolean; frase: string }) => void) | null = null
+export function aoMudarFala(cb: (e: { falando: boolean; frase: string }) => void): void {
+  ouvinte = cb
+}
+function calou(): void {
+  frases.clear()
+  ouvinte?.({ falando: false, frase: '' })
+}
+
+/**
  * O Rate do SAPI é INTEIRO de -10 a 10, e 0 é a velocidade natural da voz.
  *
  * Não é multiplicador: 1.05 aqui vira 1 no arredondamento, e um campo com
@@ -49,11 +65,34 @@ $s.Rate = ${ritmo()}
 
 function processo(): ChildProcess {
   if (ps) return ps
-  ps = spawn('powershell', ['-NoProfile', '-Command', '-'])
-  ps.stdin?.write(preparo())
+  const p = spawn('powershell', ['-NoProfile', '-Command', '-'])
+  ps = p
+  p.stdin?.write(preparo())
+  let resto = ''
+  p.stdout?.setEncoding('utf8')
+  p.stdout?.on('data', (d: string) => {
+    resto += d
+    const linhas = resto.split(/\r?\n/)
+    resto = linhas.pop() ?? ''
+    for (const l of linhas) {
+      const m = /^([IF]) (\d+)$/.exec(l.trim())
+      if (!m) continue
+      const id = Number(m[2])
+      if (m[1] === 'I') ouvinte?.({ falando: true, frase: frases.get(id) ?? '' })
+      else {
+        frases.delete(id)
+        if (!frases.size) ouvinte?.({ falando: false, frase: '' })
+      }
+    }
+  })
   // Morreu (kill nosso ou crash): zera pra próxima fala subir outro.
-  ps.on('exit', () => (ps = null))
-  return ps
+  p.on('exit', () => {
+    if (ps === p) {
+      ps = null
+      calou()
+    }
+  })
+  return p
 }
 
 /**
@@ -65,8 +104,10 @@ function processo(): ChildProcess {
 export function falar(texto: string): void {
   if (!texto.trim()) return
   const b64 = Buffer.from(texto, 'utf8').toString('base64')
+  const id = ++seq
+  frases.set(id, texto)
   processo().stdin?.write(
-    `$s.Speak([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}')))\n`
+    `[Console]::Out.WriteLine('I ${id}'); $s.Speak([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))); [Console]::Out.WriteLine('F ${id}')\n`
   )
 }
 
@@ -101,7 +142,9 @@ export function aquecerVoz(): void {
  * O spawn cabe inteiro nesse buraco e a próxima fala sai instantânea.
  */
 export function pararFala(): void {
-  ps?.kill()
+  const velho = ps
   ps = null
+  velho?.kill()
+  calou()
   processo()
 }

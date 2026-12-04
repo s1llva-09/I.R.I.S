@@ -63,11 +63,26 @@ const api = {
   /** true se o modelo de voz ainda vai carregar (o 1º uso baixa ~250 MB). */
   ouvidoFrio: (): Promise<boolean> => ipcRenderer.invoke('voz:ouvidoFrio'),
 
+  /** Quando a voz começa/termina cada frase: o orbe pulsa e a frase vira legenda. */
+  aoMudarFala: (cb: (e: { falando: boolean; frase: string }) => void): (() => void) =>
+    ouvir('voz:estado', cb),
+
   /** "Seu dia": uso do PC e tarefas na fila, para a janela de abertura. */
+  /** Manchetes recentes (Tavily). Sem chave, `configurado` vem false. */
+  noticias: (
+    tema?: string
+  ): Promise<{
+    configurado: boolean
+    itens: { titulo: string; url: string; fonte: string; quando: string | null }[]
+    erro?: string
+  }> => ipcRenderer.invoke('noticias:ler', tema),
+
   dia: (): Promise<{
     cpu: number
     memoria: number
     disco: number
+    clima: { cidade: string; temperatura: number; descricao: string; minima: number; maxima: number; chuva: number } | null
+    climaErro: string
     tarefas: { descricao: string; status: string }[]
   }> => ipcRenderer.invoke('dia:ler'),
 

@@ -66,6 +66,9 @@ function limiar(): number {
 const SEM_EFEITO = new Set([
   'hora_atual',
   'buscar_web',
+  'mostrar_noticias',
+  'resumo_do_dia',
+  'clima',
   'estoque_consultar',
   'listar_pasta',
   'analisar_pasta',

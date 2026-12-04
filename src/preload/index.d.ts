@@ -19,10 +19,18 @@ declare global {
       mudo: (mudo: boolean) => void
       ouvir: (audio: Float32Array) => Promise<string>
       ouvidoFrio: () => Promise<boolean>
+      aoMudarFala: (cb: (e: { falando: boolean; frase: string }) => void) => () => void
+      noticias: (tema?: string) => Promise<{
+        configurado: boolean
+        itens: { titulo: string; url: string; fonte: string; quando: string | null }[]
+        erro?: string
+      }>
       dia: () => Promise<{
         cpu: number
         memoria: number
         disco: number
+        clima: { cidade: string; temperatura: number; descricao: string; minima: number; maxima: number; chuva: number } | null
+        climaErro: string
         tarefas: { descricao: string; status: string }[]
       }>
       presenca: (

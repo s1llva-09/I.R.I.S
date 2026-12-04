@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type JSX } from 'react'
-import { erroLimpo, useAcesso } from './acessoUtil'
+import { erroLimpo, useAcesso, plural } from './acessoUtil'
 
 /**
  * GRUPOS DE CÂMERAS (MELHORIAS, etapas 3 e 4).
@@ -166,7 +166,7 @@ export default function GruposCameras(): JSX.Element {
             >
               <div className="grupos-topo">
                 <strong>{g.nome}</strong>
-                <span>{g.cameras.length} câmera(s)</span>
+                <span>{plural(g.cameras.length, 'câmera', 'câmeras')}</span>
               </div>
               <p>
                 {g.cameras.length

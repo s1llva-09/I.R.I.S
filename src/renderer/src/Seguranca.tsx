@@ -4,6 +4,7 @@ import CentralCameras from './CentralCameras'
 import ResumoSeguranca from './ResumoSeguranca'
 import GruposCameras from './GruposCameras'
 import { Adicionar, Externo, Fechar } from './icones'
+import { iniciais, plural } from './acessoUtil'
 import VigilanciaPainel from './VigilanciaPainel'
 import SegurancaExtras from './SegurancaExtras'
 import { diagnosticarImagem } from './diagnostico'
@@ -667,7 +668,7 @@ export default function Seguranca({
                       setEstado(
                         'cancelado' in r
                           ? ''
-                          : `Relatório salvo com ${r.linhas} evento(s) em ${r.caminho}.`
+                          : `Relatório salvo com ${plural(r.linhas, 'evento', 'eventos')} em ${r.caminho}.`
                       )
                     )
                     .catch(() => setEstado('Não foi possível salvar o relatório.'))
@@ -741,7 +742,11 @@ export default function Seguranca({
                   <article className="security-event security-decision" key={evento.id}>
                     <span className="security-event-dot security-event-dot-purple" />
                     <div>
-                      <h3>{evento.ferramenta.replaceAll('_', ' ')}</h3>
+                      <h3>
+                        {evento.ferramenta
+                          .replaceAll('_', ' ')
+                          .replace(/^./, (c) => c.toUpperCase())}
+                      </h3>
                       <p>
                         {decisao
                           ? `Risco ${decisao.escore} · limiar ${decisao.limiar}${decisao.confirma ? ' · confirmação necessária' : ''}`
@@ -787,29 +792,42 @@ export default function Seguranca({
         <section className="security-panel security-roster" aria-labelledby="pessoas-titulo">
           <div className="security-panel-heading">
             <div>
-              <h2 id="pessoas-titulo">Pessoas autorizadas</h2>
-              <p>Reconhecidas, com consentimento.</p>
-            </div>
-            <span className="security-count">{dados?.rostos.length ?? '—'}</span>
-          </div>
-          <div className="security-roster-list">
-            {dados?.rostos.length ? (
-              dados.rostos.map((pessoa) => (
-                <div className="security-person" key={pessoa.nome}>
-                  <span className="security-avatar">
-                    {pessoa.nome.trim().slice(0, 2).toUpperCase()}
+              <h2 id="pessoas-titulo">
+                Pessoas autorizadas
+                {dados && (
+                  <span className="security-count">
+                    {dados.rostos.length} {dados.rostos.length === 1 ? 'cadastrada' : 'cadastradas'}
                   </span>
+                )}
+              </h2>
+              <p>Reconhecidas pelo rosto, com consentimento. O reconhecimento roda neste PC.</p>
+            </div>
+          </div>
+          {!dados?.rostos.length && (
+            <div className="security-empty">
+              <Icone nome="people" />
+              <h3>{dados ? 'Nenhuma pessoa cadastrada' : 'Carregando cadastros…'}</h3>
+              <p>Adicione uma pessoa para comparar os rostos detectados na imagem.</p>
+            </div>
+          )}
+          <div className="security-roster-list">
+            {dados?.rostos.map((pessoa) => {
+              const agora = analiseAtual && visao.conhecidos.includes(pessoa.nome)
+              return (
+                <div className={`security-person ${agora ? 'is-agora' : ''}`} key={pessoa.nome}>
+                  <span className="security-avatar">{iniciais(pessoa.nome)}</span>
                   <div>
                     <strong>{pessoa.nome}</strong>
                     <span>
-                      {analiseAtual && visao.conhecidos.includes(pessoa.nome)
+                      {agora
                         ? 'Detectada agora'
-                        : `Cadastro · ${hora(pessoa.criado_em).split(',')[0]}`}
+                        : `Cadastro em ${hora(pessoa.criado_em).split(',')[0]}`}
                     </span>
                   </div>
                   <button
                     disabled={!!ocupado}
                     aria-label={`Remover cadastro de ${pessoa.nome}`}
+                    title="Remover cadastro"
                     onClick={() =>
                       void executar('remover', async () => {
                         if (!(await window.api.rostos.esquecer(pessoa.nome)))
@@ -821,30 +839,25 @@ export default function Seguranca({
                       })
                     }
                   >
-                    Remover
+                    <Fechar width={14} height={14} />
                   </button>
                 </div>
-              ))
-            ) : (
-              <div className="security-empty">
-                <Icone nome="people" />
-                <h3>{dados ? 'Nenhuma pessoa cadastrada' : 'Carregando cadastros…'}</h3>
-                <p>Adicione uma pessoa para comparar os rostos detectados na imagem.</p>
-              </div>
-            )}
-          </div>
-          <div className="security-roster-actions">
-            <button
-              className="security-button"
-              aria-expanded={cadastroAberto}
-              onClick={() => {
-                setCadastroAberto(!cadastroAberto)
-                setAmostras([])
-                ultimaFotoCadastro.current = null
-              }}
-            >
-              <Adicionar width={15} height={15} /> Cadastrar pessoa
-            </button>
+              )
+            })}
+            <div className="security-roster-actions">
+              <button
+                className="security-person-novo"
+                aria-expanded={cadastroAberto}
+                onClick={() => {
+                  setCadastroAberto(!cadastroAberto)
+                  setAmostras([])
+                  ultimaFotoCadastro.current = null
+                }}
+              >
+                <Adicionar width={16} height={16} />
+                {cadastroAberto ? 'Fechar cadastro' : 'Cadastrar pessoa'}
+              </button>
+            </div>
           </div>
           {cadastroAberto && (
             <form
@@ -938,8 +951,8 @@ export default function Seguranca({
           <summary>Como usar o celular como câmera?</summary>
           <ul>
             <li>
-              <strong>Vídeo ao vivo (iPhone e Android)</strong>: Camo no celular e Camo Studio no PC,
-              por cabo ou Wi-Fi; depois escolha “Camo” na lista abaixo.{' '}
+              <strong>Vídeo ao vivo (iPhone e Android)</strong>: Camo no celular e Camo Studio no
+              PC, por cabo ou Wi-Fi; depois escolha “Camo” na lista abaixo.{' '}
               <a
                 href="https://camo.com/support/camo/camo-getting-started"
                 target="_blank"
@@ -1128,7 +1141,7 @@ export default function Seguranca({
                     if (lista[0]) setUrl(lista[0].url)
                     setEstado(
                       lista.length
-                        ? `${lista.length} fonte(s) encontrada(s). Selecione e conecte.`
+                        ? `${plural(lista.length, 'fonte encontrada', 'fontes encontradas')}. Selecione e conecte.`
                         : 'Nenhuma câmera encontrada. Confira se os dispositivos estão na mesma rede.'
                     )
                   })
@@ -1208,7 +1221,7 @@ export default function Seguranca({
                     setMedicao(resultado.medicoes)
                     setMedindo(
                       resultado.semRosto.length
-                        ? `${resultado.semRosto.length} foto(s) sem rosto detectado.`
+                        ? `${plural(resultado.semRosto.length, 'foto', 'fotos')} sem rosto detectado.`
                         : 'Medição concluída.'
                     )
                     const caminho = await window.api.seguranca.salvarMedicao({

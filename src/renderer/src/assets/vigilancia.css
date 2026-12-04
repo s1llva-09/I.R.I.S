@@ -610,3 +610,48 @@
   border-color: rgb(255 139 152 / 0.45);
   color: var(--color-perigo);
 }
+
+/* ---- Varredura de acabamento ---- */
+/* O estado da proteção é um aviso, não um botão: pílula com ponto. */
+.vigia-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 10px;
+  border-radius: 999px;
+  border-color: var(--color-fio-forte);
+  background: rgb(8 21 33 / 0.6);
+  font-size: 12px;
+  color: var(--color-tinta-2);
+}
+.vigia-mode::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-fio-forte);
+}
+.vigia-mode-armado::before {
+  background: var(--color-ok);
+  box-shadow: 0 0 8px var(--color-ok);
+}
+.vigia-mode-preparando::before {
+  background: var(--color-atencao);
+}
+.vigia-mode-erro::before {
+  background: var(--color-perigo);
+}
+/* Salvar não encosta mais no painel de regras. */
+.vigia-fieldset > .security-button-primary {
+  margin-top: 16px;
+}
+/* O texto acima de cada seção recolhível não encosta mais na linha. */
+.vigia-details {
+  margin-top: 14px;
+}
+.vigia-details > p {
+  margin: 8px 0 14px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-tinta-2);
+}

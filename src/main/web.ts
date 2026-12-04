@@ -94,3 +94,55 @@ export async function buscar(
     }))
   }
 }
+
+export type Noticia = { titulo: string; url: string; fonte: string; quando: string | null }
+
+/**
+ * Manchetes recentes pelo modo `news` da Tavily (últimos 2 dias).
+ * Cache de 30 min por tema: a janela abre a cada início do app e cada busca
+ * gasta crédito da Tavily.
+ */
+const cacheNoticias = new Map<string, { em: number; itens: Noticia[] }>()
+export async function noticias(tema = ''): Promise<Noticia[]> {
+  const chaveCache = tema.trim().toLowerCase()
+  const guardado = cacheNoticias.get(chaveCache)
+  if (guardado && Date.now() - guardado.em < 30 * 60_000) return guardado.itens
+  const chave = ler('tavilyChave')
+  if (!chave)
+    throw new Error('não há chave da Tavily configurada — cole uma em Ajustes (tavily.com)')
+  const r = await fetch('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${chave}` },
+    body: JSON.stringify({
+      query: tema.trim() ? `${tema.trim()} notícias` : 'principais notícias do Brasil hoje',
+      topic: 'news',
+      days: 2,
+      max_results: 6,
+      search_depth: 'basic'
+    }),
+    signal: AbortSignal.timeout(15000)
+  })
+  if (!r.ok) throw new Error(`Tavily respondeu ${r.status}.`)
+  const dados = (await r.json()) as {
+    results?: { title?: string; url?: string; published_date?: string }[]
+  }
+  const itens = (dados.results ?? [])
+    .filter((x) => x.title && x.url)
+    .map((x) => {
+      let fonte = ''
+      try {
+        fonte = new URL(x.url!).hostname.replace(/^www\./, '')
+      } catch {
+        fonte = ''
+      }
+      const quando = x.published_date ? new Date(x.published_date) : null
+      return {
+        titulo: x.title!.slice(0, 200),
+        url: x.url!,
+        fonte,
+        quando: quando && !isNaN(quando.getTime()) ? quando.toISOString() : null
+      }
+    })
+  cacheNoticias.set(chaveCache, { em: Date.now(), itens })
+  return itens
+}

@@ -13,14 +13,19 @@ quando precisa, e vigia as câmeras da casa com detecção e reconhecimento faci
 
 **Assistente**
 - Conversa por texto ou **voz**: o botão de microfone grava e o Whisper transcreve no próprio PC.
-  Ela responde falando (voz do Windows).
+  Ela responde falando (voz do Windows); enquanto fala, o orbe pulsa e a frase vira legenda.
+- **"Íris, …" sem clicar** (opcional, em Configurações → Voz e dia): o microfone fica aberto, com
+  aviso fixo na barra, e pausa com o painel bloqueado e enquanto ela fala.
+- **"Bom dia, Íris"**: resumo da casa nas últimas 12 h, clima, tarefas e manchetes, narrado,
+  com as janelas abrindo na tela. "Íris, abre o modo porta" troca de tela e confirma em voz.
 - Sabe em que janela você está e usa isso como contexto ("resume isso", "o que estou fazendo?").
 - Age no computador: abre programas, analisa pastas, roda PowerShell, consulta o estoque da loja.
   Cada ação passa pela **avaliação de risco**: o que é sensível pede sua aprovação.
-- Abre **janelas flutuantes** no meio da conversa: câmera ao vivo ("mostra a sala"), eventos com
+- Abre **janelas flutuantes** que brotam do orbe no meio da conversa: câmera ao vivo ("mostra a sala"), eventos com
   foto ("o que aconteceu hoje?") e gráficos. Dá para arrastar e fechar.
-- Ao abrir, mostra o dia em janelas: o ambiente agora, a atividade das últimas 24 h, o uso do PC
-  e as tarefas na fila.
+- Ao abrir, as janelas entram uma a uma com um pulso de brilho: o ambiente agora (com a atividade
+  das últimas 24 h), o seu dia (uso do PC, tarefas na fila e o clima da sua cidade pelo Open-Meteo) e as **principais notícias**
+  (Tavily, modo notícias; o link abre no navegador). Peça "notícias de tecnologia" para outro tema.
 
 **Segurança**
 - Central com até 12 câmeras: webcam, câmera de rede (ESP32-CAM, MJPEG) e celular.
@@ -137,6 +142,7 @@ pontes simuladas.
 | `npm run teste:interface` | 30 telas em 3 tamanhos, layout, navegação, janelas e regras (capturas em `out/ui-checks`) |
 | `npm run teste:vigilancia` | Zonas, categorias, movimentação para revisar, fila de push, servidor do celular e conversa remota |
 | `npm run teste:detector` | O detector real (D-FINE) numa imagem pública: 4 pessoas e o ônibus |
+| `npm run teste:voz` | Quando uma frase é dirigida à Íris ("Íris, …") e quando não é |
 | `npm run teste:gatilhos` | Avisos automáticos e a defesa contra injeção nos gatilhos |
 | `npm run teste:acesso` · `teste:grupos` · `teste:nuvem` | Contas e papéis, grupos e privacidade, sincronização |
 | `npm run teste:cameras` · `teste:servidor` · `teste:presenca` | Central de câmeras, servidor local, sensor de presença |

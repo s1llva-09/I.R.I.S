@@ -16,6 +16,15 @@ import { SecaoConta, SecaoUsuarios } from './Acesso'
 
 type Cfg = Record<string, unknown>
 
+/** Nome legível de cada aviso automático (gatilhos.ts). Nome novo cai no texto cru, capitalizado. */
+const NOME_GATILHO: Record<string, string> = {
+  disco: 'Disco quase cheio',
+  bateria: 'Bateria fraca',
+  memoria: 'Memória no limite',
+  sessao: 'Muito tempo seguido no PC',
+  git: 'Trabalho sem commit no git'
+}
+
 export default function Config({
   aoFechar,
   aoSeguranca,
@@ -113,7 +122,7 @@ export default function Config({
                 ['ajustes-conexao', 'Conexão e modelos'],
                 ['ajustes-nuvem', 'Nuvem'],
                 ['ajustes-uso', 'Uso e segurança'],
-                ['ajustes-voz', 'Voz'],
+                ['ajustes-voz', 'Voz e dia'],
                 ...(gatilhos.length ? [['ajustes-avisos', 'Avisos automáticos']] : [])
               ].map(([id, titulo]) => (
                 <button
@@ -299,8 +308,8 @@ export default function Config({
               aria-labelledby="ajustes-voz-titulo"
             >
               <div className="settings-group-heading">
-                <h3 id="ajustes-voz-titulo">Voz</h3>
-                <p>Ative as respostas em áudio e ajuste a velocidade da fala.</p>
+                <h3 id="ajustes-voz-titulo">Voz e dia</h3>
+                <p>Respostas em áudio, escuta por voz e o clima do “Seu dia”.</p>
               </div>
               <div className="settings-group-fields">
                 <label className="flex items-center justify-between border-t border-fio pt-4">
@@ -333,6 +342,30 @@ export default function Config({
                     aumentam.
                   </Dica>
                 </div>
+                <label className="flex items-center justify-between border-t border-fio pt-4">
+                  <span className="font-sans text-[12px] text-tinta-3">
+                    Ouvir “Íris” sem clicar (experimental)
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(cfg.escutaContinua)}
+                    onChange={(e) => alterar('escutaContinua', e.target.checked)}
+                    className="h-4 w-4 accent-sinal"
+                  />
+                </label>
+                <Dica>
+                  O microfone fica aberto enquanto a Íris roda e cada frase é transcrita neste PC
+                  para ver se começa com “Íris”. Pausa com o painel bloqueado e enquanto ela fala.
+                  Usa mais processador.
+                </Dica>
+                <Campo
+                  id="cidade"
+                  rotulo="Cidade do clima"
+                  cfg={cfg}
+                  salvo={salvo}
+                  alterar={alterar}
+                  dica="Como “Maceió” ou “São Paulo”. Só o nome da cidade vai ao Open-Meteo, grátis e sem conta."
+                />
               </div>
             </section>
             <section className="settings-group" id="ajustes-avisos" aria-label="Avisos automáticos">
@@ -356,7 +389,8 @@ export default function Config({
                     return (
                       <label key={nome} className="flex items-center justify-between py-1.5">
                         <span className="font-sans text-[13px] text-tinta-2">
-                          {nome.replaceAll('_', ' ')}
+                          {NOME_GATILHO[nome] ??
+                            nome.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase())}
                         </span>
                         <input
                           type="checkbox"
@@ -452,7 +486,7 @@ function SecaoNuvem({
       : estado.erro
         ? estado.erro
         : estado.pendentes
-          ? `${estado.pendentes} mudança(s) esperando envio.`
+          ? `${estado.pendentes === 1 ? '1 mudança esperando' : `${estado.pendentes} mudanças esperando`} envio.`
           : estado.ultimaSincronizacao
             ? `Em dia. Última sincronização às ${new Date(estado.ultimaSincronizacao).toLocaleTimeString('pt-BR')}.`
             : 'Conectada. Aguardando a primeira sincronização.'

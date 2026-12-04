@@ -61,7 +61,7 @@ type Aviso = {
 /** O que uma ferramenta devolve pra ser DESENHADO, além do texto que o modelo lê. */
 type Visual = {
   /** 'camera' e 'eventos' abrem como janela ao lado da conversa (Janelas.tsx). */
-  tipo: 'barra' | 'pizza' | 'linha' | 'tabela' | 'kpi' | 'camera' | 'eventos' | 'resumo' | 'atividade' | 'dia'
+  tipo: 'barra' | 'pizza' | 'linha' | 'tabela' | 'kpi' | 'camera' | 'eventos' | 'resumo' | 'atividade' | 'dia' | 'noticias' | 'navegar'
   titulo: string
   dados: Record<string, unknown>[]
   eixoX?: string

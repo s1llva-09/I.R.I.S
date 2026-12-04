@@ -36,3 +36,7 @@ export function useAcesso(): [EstadoAcesso | null, () => void] {
   }, [])
   return [estado, recarregar]
 }
+
+/** "1 câmera", "3 câmeras": o número com a palavra certa, em vez de "câmera(s)". */
+export const plural = (n: number, um: string, varios: string): string =>
+  `${n} ${n === 1 ? um : varios}`

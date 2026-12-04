@@ -540,7 +540,6 @@
   font-size: 11px;
   font-weight: 500;
   color: #c7dae6;
-  text-transform: capitalize;
 }
 .security-event p {
   white-space: pre-wrap;
@@ -1549,4 +1548,133 @@
   align-items: center;
   gap: 4px;
   color: var(--color-sinal);
+}
+
+/* Pessoas autorizadas: cartões numa grade, cadastrar como mais um cartão */
+.security-roster .security-panel-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.security-roster .security-count {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border-color: rgb(53 224 242 / 0.25);
+  background: rgb(53 224 242 / 0.06);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--color-info);
+}
+.security-roster .security-roster-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  max-height: none;
+  padding: 4px 19px 19px;
+}
+.security-roster .security-person {
+  position: relative;
+  gap: 12px;
+  padding: 12px 12px 12px 14px;
+  border: 1px solid var(--color-fio);
+  border-radius: 12px;
+  background: rgb(8 21 33 / 0.6);
+  transition: border-color 160ms;
+}
+.security-roster .security-person:hover {
+  border-color: var(--color-fio-forte);
+}
+.security-roster .security-person.is-agora {
+  border-color: rgb(90 209 156 / 0.45);
+}
+.security-roster .security-avatar {
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgb(53 224 242 / 0.25);
+  border-radius: 10px;
+  background: rgb(53 224 242 / 0.08);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.security-roster .security-person strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-tinta);
+}
+.security-roster .security-person div > span {
+  font-size: 11.5px;
+}
+.security-roster .security-person.is-agora div > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-ok);
+}
+.security-roster .security-person.is-agora div > span::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-ok);
+  box-shadow: 0 0 8px var(--color-ok);
+}
+.security-roster .security-person button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--color-tinta-3);
+  transition:
+    color 140ms,
+    background 140ms;
+}
+.security-roster .security-person button:hover:not(:disabled) {
+  color: var(--color-perigo);
+  background: rgb(255 139 152 / 0.08);
+}
+.security-roster .security-roster-actions {
+  display: contents;
+}
+.security-person-novo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 64px;
+  border: 1px dashed var(--color-fio-forte);
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--color-tinta-2);
+  transition:
+    border-color 140ms,
+    color 140ms,
+    background 140ms;
+}
+.security-person-novo:hover,
+.security-person-novo[aria-expanded='true'] {
+  border-color: rgb(53 224 242 / 0.5);
+  background: rgb(53 224 242 / 0.05);
+  color: var(--color-sinal);
+}
+
+/* ---- Varredura de acabamento: espaçamento e rótulos ---- */
+/* Etiqueta dos cards de resumo, no mesmo formato das janelas (ÁREA • CONTEXTO). */
+.resumo-bloco dt {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-info);
+}
+/* Pessoas autorizadas encostava nos painéis de visão e análise logo acima. */
+.security-roster {
+  margin-top: 18px;
+}
+.security-guia a svg {
+  width: 12px;
+  height: 12px;
 }

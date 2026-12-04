@@ -20,12 +20,14 @@ import { conversar } from './llm'
 import { vigiarFoco, pararVigiaFoco, janelaEmFoco, primeiraLeitura, catalogo } from './ferramentas'
 import { rotular, usoHoje, lerConfig, gravarConfig, listarTarefas } from './banco'
 import si from 'systeminformation'
+import { noticias } from './web'
 import { Vigilancia } from './vigilancia'
 import { AcessoRemoto, enderecosPrivados } from './acessoRemoto'
 import { avisarContas, removerPush } from './notificacoesCelular'
 import { criarCentralCameras } from './centralCameras'
 import type { CameraSalva } from '../shared/cameras'
-import { ajustarRitmo, aquecerVoz, falar, pararFala } from './voz'
+import { ajustarRitmo, aoMudarFala, aquecerVoz, falar, pararFala } from './voz'
+import { clima } from './clima'
 import { ouvidoFrio, transcrever } from './ouvido'
 import { GATILHOS, iniciarGatilhos, pararGatilhos } from './gatilhos'
 import {
@@ -188,7 +190,10 @@ const FERRAMENTAS_CELULAR = new Set([
   'minhas_tarefas',
   'estado_do_pc',
   'processos_pesados',
-  'mostrar_eventos'
+  'mostrar_eventos',
+  'mostrar_noticias',
+  'clima',
+  'resumo_do_dia'
 ])
 
 /** Privacidade por grupo: do painel (quem = undefined) ou do celular (quem = dono da sessão). */
@@ -331,7 +336,14 @@ function criarJanela(): void {
   })
 
   janela.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    // Só web. Link vindo de notícia ou busca é escrito por estranhos, e
+    // openExternal com file:, ms-msdt: e afins executa coisas no Windows.
+    try {
+      if (['https:', 'http:'].includes(new URL(details.url).protocol))
+        void shell.openExternal(details.url)
+    } catch {
+      // URL inválida: ignora
+    }
     return { action: 'deny' }
   })
 
@@ -542,7 +554,7 @@ function vigiar(l: Leitura): void {
   ultimoAlarme = Date.now()
 
   const quem = l.conhecidos.length ? ` (com ${l.conhecidos.join(', ')})` : ''
-  const texto = `Vigilância: ${l.desconhecidos} pessoa(s) não cadastrada(s) em frente à câmera${quem}.`
+  const texto = `Vigilância: ${l.desconhecidos === 1 ? '1 pessoa não cadastrada' : `${l.desconhecidos} pessoas não cadastradas`} em frente à câmera${quem}.`
 
   const id = registrar({
     ferramenta: 'vigilancia:desconhecido',
@@ -901,19 +913,41 @@ function registrarIPC(): void {
 
   // .on e não .handle: o renderer dispara e segue, não espera a fala acabar.
   ipcMain.on('voz:falar', (_e, texto: string) => falar(texto))
+  // O orbe pulsa enquanto ela fala, e a frase atual vira legenda.
+  aoMudarFala((e) => janela?.webContents.send('voz:estado', e))
   ipcMain.on('voz:parar', () => pararFala())
   ipcMain.on('voz:mudo', (_e, mudo: boolean) => (vozMuda = mudo))
   ipcMain.handle('voz:ouvir', (_e, audio: Float32Array) => transcrever(audio))
   ipcMain.handle('voz:ouvidoFrio', () => ouvidoFrio())
   // "Seu dia": o que a Íris sabe de verdade agora (PC e fila de tarefas). Nada inventado.
+  // Manchetes do dia (Tavily, modo notícias). Texto de terceiros: vai para a
+  // tela como texto puro, e para o modelo só pela ferramenta, que envelopa.
+  ipcMain.handle('noticias:ler', async (_e, tema?: string) => {
+    if (!ler('tavilyChave')) return { configurado: false, itens: [] }
+    try {
+      return { configurado: true, itens: await noticias(typeof tema === 'string' ? tema : '') }
+    } catch (e) {
+      return { configurado: true, itens: [], erro: (e as Error).message }
+    }
+  })
   ipcMain.handle('dia:ler', async () => {
-    const [cpu, mem, discos] = await Promise.all([si.currentLoad(), si.mem(), si.fsSize()])
+    const [cpu, mem, discos, tempo] = await Promise.all([
+      si.currentLoad(),
+      si.mem(),
+      si.fsSize(),
+      clima().then(
+        (c) => ({ dados: c, erro: '' }),
+        (e: Error) => ({ dados: null, erro: e.message })
+      )
+    ])
     const disco = discos.find((d) => d.mount === 'C:') ?? discos[0]
     return {
       cpu: Math.round(cpu.currentLoad),
       // active e não used: no Windows o used soma o cache e pareceria tudo cheio.
       memoria: Math.round((mem.active / mem.total) * 100),
       disco: Math.round(disco?.use ?? 0),
+      clima: tempo.dados,
+      climaErro: tempo.erro,
       tarefas: listarTarefas()
         .filter((t) => t.status === 'pendente' || t.status === 'rodando')
         .slice(0, 5)

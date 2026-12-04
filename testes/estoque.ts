@@ -89,12 +89,12 @@ void app.whenReady().then(async () => {
     gravar('estoqueToken', process.env.ESTOQUE_TOKEN ?? TOKEN)
     r = await rodarFerramenta('estoque_consultar', '{"o_que":"produtos","busca":"esp32"}')
     assert.match(r.texto, /CAM-002 · Câmera ESP32-CAM · camera · R\$\s?89,90 · 17 un\./)
-    assert.equal(r.visual?.tipo, 'tabela')
+    assert.equal([r.visual].flat()[0]?.tipo, 'tabela')
 
     r = await rodarFerramenta('estoque_consultar', '{"o_que":"resumo"}')
     assert.match(r.texto, /unidades em estoque/)
     assert.deepEqual(
-      r.visual?.dados.map((d) => d.tipo),
+      [r.visual].flat()[0]?.dados.map((d) => d.tipo),
       ['camera', 'sensor', 'fechadura']
     )
 

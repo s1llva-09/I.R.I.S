@@ -42,7 +42,8 @@ import {
 } from './presenca'
 import { MODOS, buscarModo } from './modos'
 import { capturar } from './tela'
-import { buscar } from './web'
+import { buscar, noticias } from './web'
+import { clima as lerClima } from './clima'
 import { chamarEstoque, type Produto } from './estoque'
 import { exigir, usuarioAtual } from './acesso'
 
@@ -267,6 +268,13 @@ export const NIVEIS: Record<string, 1 | 2 | 3> = {
   // gatilhos (gatilhos.ts): câmera abrindo sozinha na tela é outra conversa.
   mostrar_camera: 1,
   mostrar_eventos: 1,
+  // Como buscar_web: só lê, mas o texto é de terceiros (FONTES_EXTERNAS).
+  mostrar_noticias: 1,
+  clima: 1,
+  // Lê proteção, clima, tarefas e manchetes; as manchetes contaminam (FONTES_EXTERNAS).
+  resumo_do_dia: 1,
+  // Só troca a tela da própria Íris.
+  abrir_tela: 1,
 
   /**
    * 2, e não 1 como "só põe na fila".
@@ -726,6 +734,57 @@ export const DECLARACOES: ChatCompletionTool[] = [
           camera: {
             type: 'string',
             description: 'Nome ou ambiente da câmera, como o usuário disse. Vazio se só houver uma.'
+          }
+        }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'resumo_do_dia',
+      description:
+        'O resumo do dia: proteção da casa nas últimas 12 h, clima, tarefas na fila e 3 manchetes. Abre as janelas na tela. Use quando o usuário disser "bom dia", "boa noite", "como está tudo" ou pedir o resumo do dia. Depois narre em 4 a 6 frases curtas, nesta ordem: casa, clima, tarefas, notícias.',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'clima',
+      description:
+        'Temperatura agora, mínima, máxima e chance de chuva hoje na cidade configurada. Use quando perguntarem do tempo, se vai chover ou se precisa de casaco.',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'abrir_tela',
+      description:
+        'Troca a tela da Íris. Use quando pedirem para abrir a segurança, as câmeras, o modo porta, as configurações ou voltar ao assistente. Confirme em uma frase curta ("Modo porta ativo.").',
+      parameters: {
+        type: 'object',
+        properties: {
+          tela: { type: 'string', enum: ['assistente', 'seguranca', 'porta', 'ajustes'] }
+        },
+        required: ['tela']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'mostrar_noticias',
+      description:
+        'Abre numa janela as principais notícias recentes (últimos 2 dias) e devolve as manchetes para você resumir. Use quando pedirem as notícias do dia, "o que está acontecendo" ou notícias sobre um tema.',
+      parameters: {
+        type: 'object',
+        properties: {
+          tema: {
+            type: 'string',
+            description:
+              'Tema opcional, como "tecnologia" ou "inteligência artificial". Vazio = principais do Brasil.'
           }
         }
       }
@@ -1223,7 +1282,7 @@ export function consumirTela(): { base64: string; mime: string } | null {
  * Mandar a tabela inteira de novo só queimaria contexto.
  * O tipo Visual é global — está em src/preload/index.d.ts.
  */
-type Saida = string | { texto: string; visual: Visual }
+type Saida = string | { texto: string; visual: Visual | Visual[] }
 
 // O 'any' aqui é proposital: cada executor recebe um shape diferente de
 // argumentos, vindo de JSON.parse. Tipar isso exigiria um union + narrowing
@@ -1258,6 +1317,104 @@ const EXECUTORES: Record<string, (args: any) => Promise<Saida>> = {
         tipo: 'camera' as const,
         titulo: achada.nome,
         dados: [{ id: achada.id, ambiente: achada.ambiente }]
+      }
+    }
+  },
+
+  async clima() {
+    let c: Awaited<ReturnType<typeof lerClima>>
+    try {
+      c = await lerClima()
+    } catch (erro) {
+      return `Erro no clima: ${(erro as Error).message}`
+    }
+    if (!c)
+      return 'Nenhuma cidade configurada. Peça para preencher a cidade em Configurações → Seu dia.'
+    return `${c.cidade}: ${c.temperatura}°C agora, ${c.descricao.toLowerCase()}. Mínima ${c.minima}°C, máxima ${c.maxima}°C, ${c.chuva}% de chance de chuva.`
+  },
+
+  async abrir_tela({ tela }) {
+    const nomes: Record<string, string> = {
+      assistente: 'Assistente',
+      seguranca: 'Central de segurança',
+      porta: 'Modo porta',
+      ajustes: 'Configurações'
+    }
+    if (!nomes[tela]) return 'Tela desconhecida.'
+    return {
+      texto: `${nomes[tela]} aberto na tela.`,
+      visual: { tipo: 'navegar' as const, titulo: nomes[tela], dados: [{ tela }] }
+    }
+  },
+
+  async resumo_do_dia() {
+    const partes: string[] = []
+    const eventos = listarEventosPerimetro(1).filter((e) => Date.now() - e.momento < 12 * 3600e3)
+    const deteccoes = eventos.filter((e) =>
+      ['pessoa', 'animal', 'veiculo', 'suspeito'].includes(e.tipo)
+    )
+    partes.push(
+      deteccoes.length
+        ? `Casa: ${deteccoes.length} detecção(ões) nas últimas 12 h; a última: ${deteccoes[0].camera}, ${deteccoes[0].texto}`
+        : 'Casa: nenhuma detecção nas últimas 12 h.'
+    )
+    try {
+      const c = await lerClima()
+      partes.push(
+        c
+          ? `Clima em ${c.cidade}: ${c.temperatura}°C, ${c.descricao.toLowerCase()}, mínima ${c.minima}, máxima ${c.maxima}, ${c.chuva}% de chuva.`
+          : 'Clima: sem cidade configurada.'
+      )
+    } catch {
+      partes.push('Clima: indisponível agora.')
+    }
+    const fila = listarTarefas().filter((t) => t.status === 'pendente' || t.status === 'rodando')
+    partes.push(
+      fila.length
+        ? `Tarefas na fila: ${fila
+            .map((t) => t.descricao)
+            .slice(0, 3)
+            .join('; ')}.`
+        : 'Tarefas: nenhuma na fila.'
+    )
+    try {
+      const n = await noticias('')
+      if (n.length)
+        partes.push(
+          `Manchetes: ${n
+            .slice(0, 3)
+            .map((x) => x.titulo)
+            .join(' | ')}`
+        )
+    } catch {
+      partes.push('Notícias: indisponíveis (confira a chave da Tavily).')
+    }
+    return {
+      texto: partes.join('\n'),
+      visual: [
+        { tipo: 'noticias' as const, titulo: 'Principais notícias', dados: [{ tema: '' }] },
+        { tipo: 'dia' as const, titulo: 'Seu dia', dados: [] },
+        { tipo: 'resumo' as const, titulo: 'Ambiente agora', dados: [] }
+      ]
+    }
+  },
+
+  async mostrar_noticias({ tema }) {
+    let itens: Awaited<ReturnType<typeof noticias>>
+    try {
+      itens = await noticias(String(tema ?? ''))
+    } catch (erro) {
+      return `Erro nas notícias: ${(erro as Error).message}`
+    }
+    if (!itens.length) return 'Nenhuma notícia encontrada agora.'
+    return {
+      texto: `Abri as manchetes numa janela. ${itens
+        .map((n) => `${n.titulo} (${n.fonte})`)
+        .join(' | ')}`,
+      visual: {
+        tipo: 'noticias' as const,
+        titulo: tema ? `Notícias · ${String(tema).slice(0, 40)}` : 'Principais notícias',
+        dados: [{ tema: String(tema ?? '') }]
       }
     }
   },
@@ -2167,7 +2324,7 @@ const EXECUTORES: Record<string, (args: any) => Promise<Saida>> = {
 export async function rodarFerramenta(
   nome: string,
   argumentosJson: string
-): Promise<{ texto: string; visual?: Visual }> {
+): Promise<{ texto: string; visual?: Visual | Visual[] }> {
   const executor = EXECUTORES[nome]
   if (!executor) return { texto: `Erro: ferramenta "${nome}" não existe.` }
 

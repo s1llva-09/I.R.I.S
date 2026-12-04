@@ -49,7 +49,7 @@ export function Simbolo(props: SVGProps<SVGSVGElement>): JSX.Element {
  * só se mexe com estado real — microfone aberto (pulsa) ou processando (gira).
  * DESIGN.md: nada de movimento simulando análise que não existe.
  */
-export type EstadoIris = 'espera' | 'ouvindo' | 'pensando'
+export type EstadoIris = 'espera' | 'ouvindo' | 'pensando' | 'falando'
 export function Orbe({ estado }: { estado: EstadoIris }): JSX.Element {
   return (
     <svg

@@ -10,7 +10,7 @@ import {
 } from '../../shared/vigilancia'
 import './assets/vigilancia.css'
 import { Fechar, Pata, Pessoa, Veiculo } from './icones'
-import { useAcesso } from './acessoUtil'
+import { plural, useAcesso } from './acessoUtil'
 
 const rotulos = {
   desarmado: 'Proteção desarmada',
@@ -369,7 +369,7 @@ export default function VigilanciaPainel(): JSX.Element {
               <span>
                 {s.erro ||
                   (s.ultimaAnalise
-                    ? `${s.pessoas} pessoa(s) · análise há ${Math.max(0, Math.floor((agora - s.ultimaAnalise) / 1000))}s`
+                    ? `${plural(s.pessoas, 'pessoa', 'pessoas')} · análise há ${Math.max(0, Math.floor((agora - s.ultimaAnalise) / 1000))}s`
                     : 'Aguardando primeira análise')}
               </span>
             </div>

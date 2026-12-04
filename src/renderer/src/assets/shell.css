@@ -593,9 +593,6 @@ textarea {
   color: var(--color-tinta);
   font-weight: 600;
 }
-.settings-alerts label > span {
-  text-transform: capitalize;
-}
 .settings-page .settings-group .settings-group-fields > label:first-child {
   border-top: 0;
   padding-top: 0;
@@ -1900,4 +1897,258 @@ textarea {
   margin: 0;
   font-size: 12.5px;
   color: var(--color-tinta-3);
+}
+
+/* Campos das Configurações: mesmo tamanho de letra e altura em todos (havia 13, 14 e 15 px). */
+.settings-page :is(input:not([type='range']):not([type='checkbox']), select) {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 13.5px;
+}
+
+/* Entrada das janelas (ref. Nexus): brota de 86%, sai do desfoque e passa por
+   um pulso de brilho ciano antes de assentar. scale/translate são propriedades
+   próprias: somam com o transform do arraste em vez de brigar com ele. */
+.janela {
+  animation: janela-brotar 640ms cubic-bezier(0.16, 0.84, 0.3, 1) backwards;
+}
+@keyframes janela-brotar {
+  from {
+    opacity: 0;
+    scale: 0.86;
+    translate: 28px 0;
+    filter: blur(6px) brightness(1.8);
+  }
+  55% {
+    opacity: 1;
+    filter: blur(0) brightness(1.3);
+    box-shadow:
+      0 0 0 1px rgb(53 224 242 / 0.65),
+      0 0 46px -4px rgb(53 224 242 / 0.55);
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+    filter: none;
+  }
+}
+.janela.is-saindo {
+  pointer-events: none;
+  animation: janela-sumir 200ms ease-in forwards;
+}
+@keyframes janela-sumir {
+  to {
+    opacity: 0;
+    scale: 0.92;
+    translate: 18px 0;
+    filter: blur(4px);
+  }
+}
+
+/* Radar · Notícias */
+.janela-noticias {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+.janela-noticias li {
+  border-top: 1px solid var(--color-fio);
+  animation: surgir 360ms both;
+  animation-delay: calc(500ms + var(--i, 0) * 70ms);
+}
+.janela-noticias li:first-child {
+  border-top: 0;
+}
+.janela-noticias a {
+  display: grid;
+  gap: 3px;
+  padding: 10px 16px;
+  color: inherit;
+  text-decoration: none;
+  transition: background 140ms;
+}
+.janela-noticias a:hover {
+  background: rgb(53 224 242 / 0.06);
+}
+.janela-noticias small {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--color-info);
+}
+.janela-noticias span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-tinta);
+}
+.janela-noticias-vazio {
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--color-tinta-3);
+}
+/* Ambiente agora traz a atividade de 24 h embaixo das leituras. */
+.janela-resumo + .janela-atividade {
+  border-top: 1px solid var(--color-fio);
+}
+@media (prefers-reduced-motion: reduce) {
+  .janela,
+  .janela.is-saindo {
+    animation: none;
+  }
+}
+
+/* A pilha cabe acima do campo de comando: as notícias encolhem e rolam por dentro. */
+.janelas {
+  max-height: calc(100% - 118px);
+}
+.janela {
+  flex-shrink: 0;
+}
+.janela:has(.janela-noticias, .janela-noticias-vazio) {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 1;
+  min-height: 150px;
+}
+.janela:has(.janela-noticias, .janela-noticias-vazio) .janela-alca {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.janela:has(.janela-noticias, .janela-noticias-vazio) .janela-corpo {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+.janela-resumo + .janela-atividade {
+  padding: 10px 16px 10px;
+}
+.janela-resumo + .janela-atividade svg {
+  height: 30px;
+  margin-top: 6px;
+}
+/* Dentro de "Ambiente agora", a legenda do gráfico vai para a linha do eixo. */
+.janela-resumo + .janela-atividade {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 12px;
+  padding: 10px 16px 8px;
+}
+.janela-resumo + .janela-atividade figcaption {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  font-size: 11px;
+  color: var(--color-tinta-3);
+}
+.janela-resumo + .janela-atividade svg {
+  grid-column: 1;
+  grid-row: 1;
+  height: 24px;
+  margin: 0;
+}
+.janela-resumo + .janela-atividade .janela-eixo {
+  display: none;
+}
+
+/* Falando: o núcleo pulsa no ritmo da fala e os anéis aceleram um pouco. */
+.orbe.is-falando .orbe-nucleo {
+  animation: falar 0.42s ease-in-out infinite alternate;
+}
+.orbe.is-falando .orbe-a {
+  animation-duration: 500ms, 10s;
+}
+.orbe.is-falando .orbe-b {
+  animation-duration: 500ms, 16s;
+}
+@keyframes falar {
+  from {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+}
+/* A frase que ela está falando, como legenda sob a saudação. */
+.welcome-legenda {
+  min-height: 1.6em;
+  max-width: 62ch;
+  margin: -14px auto 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-tinta-2);
+  animation: surgir 260ms ease-out both;
+}
+.welcome-legenda:empty {
+  animation: none;
+}
+/* Aberta pela Íris na conversa: brota do orbe (centro-esquerda) e voa até o canto. */
+.janela.de-orbe {
+  animation: janela-do-orbe 700ms cubic-bezier(0.16, 0.84, 0.3, 1) backwards;
+}
+@keyframes janela-do-orbe {
+  from {
+    opacity: 0;
+    scale: 0.18;
+    translate: -32vw 22vh;
+    filter: blur(8px) brightness(2.2);
+  }
+  50% {
+    opacity: 1;
+    filter: blur(0) brightness(1.35);
+    box-shadow:
+      0 0 0 1px rgb(53 224 242 / 0.7),
+      0 0 56px -2px rgb(53 224 242 / 0.6);
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+    filter: none;
+  }
+}
+/* Clima no topo do "Seu dia". */
+.janela-clima {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--color-fio);
+}
+.janela-clima strong {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-tinta);
+}
+.janela-clima span {
+  display: block;
+  font-size: 13px;
+  color: var(--color-tinta);
+}
+.janela-clima small {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--color-tinta-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .janela.de-orbe {
+    animation: none;
+  }
 }
