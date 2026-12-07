@@ -123,12 +123,64 @@ function caseLipo() {
   return { base: b, tampa: t, externo: [L + 2 * parede, W + 2 * parede, piso + H + 1.6], alturaBase: piso + H }
 }
 
+// ---- C) Com a ESP32-CAM-MB embaixo: carregador no micro-USB, sem solda -----
+// Medidas típicas (MEÇA o conjunto montado e ajuste):
+const MB = {
+  // do fundo da MB (solda dos pinos) até o topo da lente, com a ESP encaixada
+  alturaConjunto: 20.5,
+  // altura do centro do micro-USB acima do fundo da MB
+  usbAltura: 3.4,
+  // abertura para a capa do plugue (não só o conector): 12 × 8 cabe a maioria
+  usbRasgo: [12, 8],
+  // capacitor 470–1000 µF / 10 V em pé no nicho da ponta (diâmetro × altura)
+  capacitor: [10, 14]
+}
+// usbLado: 'camera' (micro-USB na mesma ponta do conector da câmera) ou 'antena' (na outra).
+// Olhe a sua placa: a ponta da antena é a do módulo metálico com a trilha em zigue-zague.
+function caseMB(usbLado) {
+  const nicho = MB.capacitor[0] + 1 // na ponta oposta ao USB
+  const Lplaca = PLACA.comprimento + 2 // 1 mm de folga em cada ponta
+  const L = Lplaca + nicho,
+    W = PLACA.largura + 2,
+    trilho = 2.5, // a MB apoia nos trilhos: a solda dos pinos não encosta no piso
+    H = trilho + MB.alturaConjunto + 0.8,
+    parede = 1.8,
+    piso = 1.6
+  // x cresce da ponta da câmera para a da antena. A placa fica encostada no lado do USB.
+  const sinal = usbLado === 'camera' ? -1 : 1 // de que lado está a parede do USB
+  const xPlaca = sinal * (L / 2 - Lplaca / 2) // centro da placa
+  const xCamera = xPlaca - PLACA.comprimento / 2 // borda da ponta da câmera
+  const lenteX = xCamera + LENTE_DA_BORDA
+  const xNicho = -sinal * (L / 2 - nicho / 2)
+  let b = base({ L, W, H, parede, piso })
+  b = union(b, ...trilhos(xPlaca, 0, piso, PLACA.comprimento - 4, trilho))
+  // Divisória baixa: segura o capacitor no nicho e a placa no lugar.
+  b = union(b, cuboid({ size: [1.2, W, 4], center: [xNicho + sinal * (nicho / 2), 0, piso + 2] }))
+  b = subtract(
+    b,
+    rasgoX(
+      sinal * (L / 2 + parede / 2),
+      0,
+      piso + trilho + MB.usbAltura,
+      MB.usbRasgo[0],
+      MB.usbRasgo[1]
+    ),
+    // ventilação na altura da ESP (o que esquenta), nas duas paredes longas
+    ...ventilacao(xPlaca, W / 2 + parede / 2, piso + trilho + 13),
+    ...ventilacao(xPlaca, -W / 2 - parede / 2, piso + trilho + 13)
+  )
+  const t = subtract(tampa({ L, W, parede }), furoVertical(lenteX, 0, LENTE_FURO))
+  return { base: b, tampa: t, externo: [L + 2 * parede, W + 2 * parede, piso + H + 1.6], alturaBase: piso + H }
+}
+
 // ---- Saída ----------------------------------------------------------------
 const saida = process.argv[2] || __dirname
 fs.mkdirSync(saida, { recursive: true })
 for (const [nome, c] of [
   ['fixa', caseFixa()],
-  ['lipo', caseLipo()]
+  ['lipo', caseLipo()],
+  ['mb-usb-camera', caseMB('camera')],
+  ['mb-usb-antena', caseMB('antena')]
 ]) {
   // A tampa vai de cabeça para baixo na mesa (face lisa no bed, aba para cima).
   const tampaImpressao = rotateX(Math.PI, c.tampa)

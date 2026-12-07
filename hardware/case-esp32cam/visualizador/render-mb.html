@@ -1,0 +1,31 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<!-- Gera hardware/case-esp32cam/render-mb.png: sirva esta pasta por HTTP e capture a 1600×1000 (o título vira "pronto" quando os STL carregam). -->
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:radial-gradient(60% 70% at 50% 40%,#0d2433,#061019 70%);color:#eaf2f7;font-family:"IBM Plex Sans",sans-serif;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.leg{position:absolute;bottom:56px;width:38%;text-align:center}
+.leg b{display:block;font:600 34px "Chakra Petch",sans-serif}
+.leg span{color:#8ea4b5;font-size:19px}
+.t{position:absolute;top:44px;left:0;right:0;text-align:center;font:600 22px "Chakra Petch",sans-serif;letter-spacing:.24em;color:#35e0f2}
+</style></head><body>
+<div class="t">I.R.I.S · CASE DA ESP32-CAM + MB</div>
+<div class="leg" style="left:6%"><b>USB do lado da câmera</b><span>57,1 × 32,6 × 27 mm · carregador no micro-USB</span></div>
+<div class="leg" style="right:6%"><b>USB do lado da antena</b><span>mesma medida · imprima a que bater com a sua MB</span></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
+<script>
+{
+const r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});r.setPixelRatio(1);r.setSize(innerWidth,innerHeight);document.body.prepend(r.domElement)
+const cena=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,1,3000);cam.up.set(0,0,1);cam.position.set(15,-330,150);cam.lookAt(30,0,22)
+cena.add(new THREE.HemisphereLight(0xdff6ff,0x0b1a26,0.95));const sol=new THREE.DirectionalLight(0xffffff,0.95);sol.position.set(120,-90,200);cena.add(sol)
+const g=new THREE.GridHelper(520,52,0x1f4d63,0x10283a);g.rotation.x=Math.PI/2;cena.add(g)
+const mb=new THREE.MeshStandardMaterial({color:0x1c3446,roughness:.55,metalness:.1}),mt=new THREE.MeshStandardMaterial({color:0x2a4c62,roughness:.5,metalness:.1})
+const L=new THREE.STLLoader(),ld=a=>new Promise((ok,e)=>L.load(a,ok,undefined,e))
+const borda=(geo,c)=>new THREE.LineSegments(new THREE.EdgesGeometry(geo,30),new THREE.LineBasicMaterial({color:c}))
+async function poe(nome,x,alt,rz){const[gb,gt]=await Promise.all([ld(nome+'-base.stl'),ld(nome+'-tampa.stl')])
+const b=new THREE.Mesh(gb,mb);b.add(borda(gb,0x35e0f2));b.position.x=x;b.rotation.z=rz
+const t=new THREE.Mesh(gt,mt);t.add(borda(gt,0x6ae8f6));t.rotation.set(Math.PI,0,rz);t.position.set(x,0,alt+30);cena.add(b,t)}
+Promise.all([poe('mb-usb-camera',-70,25.4,-0.9),poe('mb-usb-antena',100,25.4,0.9+Math.PI)]).then(()=>{r.render(cena,cam);document.title='pronto'})
+}
+</script></body></html>
