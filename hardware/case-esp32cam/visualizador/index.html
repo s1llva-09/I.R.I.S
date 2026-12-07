@@ -27,7 +27,7 @@ h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:24px;margin-bottom:14px}
 .visor .carregando{position:absolute;inset:0;display:grid;place-items:center;color:var(--t3);font-size:14px}
 .visor .carregando[hidden]{display:none}
 .controles{position:absolute;left:14px;right:14px;bottom:14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;pointer-events:none}
-.seg{display:inline-flex;padding:3px;border:1px solid var(--fio);border-radius:12px;background:color-mix(in srgb,var(--bg) 85%,transparent);pointer-events:auto}
+.seg{display:inline-flex;flex-wrap:wrap;padding:3px;border:1px solid var(--fio);border-radius:12px;background:color-mix(in srgb,var(--bg) 85%,transparent);pointer-events:auto}
 .seg button{min-height:38px;padding:0 14px;border:0;border-radius:9px;background:none;color:var(--t2);font:500 14px "IBM Plex Sans",sans-serif;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--ciano);color:#04121a;font-weight:600}
 .seg button:focus-visible{outline:2px solid var(--ciano);outline-offset:2px}
@@ -59,7 +59,9 @@ footer{color:var(--t3);font-size:14px}
     <div class="carregando" id="carregando">Carregando o modelo…</div>
     <div class="controles">
       <div class="seg" role="group" aria-label="Versão da case">
-        <button id="v-fixa" aria-pressed="true">Fixa · tomada</button>
+        <button id="v-mb-usb-camera" aria-pressed="true">MB · USB lado câmera</button>
+        <button id="v-mb-usb-antena" aria-pressed="false">MB · USB lado antena</button>
+        <button id="v-fixa" aria-pressed="false">Fixa · solda</button>
         <button id="v-lipo" aria-pressed="false">Bateria LiPo</button>
       </div>
       <div class="seg" role="group" aria-label="Vista">
@@ -69,11 +71,11 @@ footer{color:var(--t3);font-size:14px}
     </div>
   </div>
   <div class="ficha">
-    <h1 id="titulo">Case fixa para a câmera da porta</h1>
-    <div class="medida" id="medida">47,6 × 34,6 × 18,2 <small>mm</small></div>
-    <p id="resumo">Menor que uma caixa de fósforo. Alimentada pela tomada com o fio escondido: funciona 24 horas, sem recarga.</p>
+    <h1 id="titulo"></h1>
+    <div class="medida" id="medida"></div>
+    <p id="resumo"></p>
     <dl id="dados"></dl>
-    <p class="aviso"><strong>Meça sua placa antes de imprimir.</strong> A posição da lente muda conforme você dobra o flat da câmera. Ajuste <code>LENTE_DA_BORDA</code> em <code>case.cjs</code> e gere de novo com <code>node case.cjs</code>.</p>
+    <p class="aviso"><strong>Meça sua placa antes de imprimir.</strong> A posição da lente muda conforme você dobra o flat da câmera, e a altura com a MB pode variar. Ajuste <code>LENTE_DA_BORDA</code> e <code>MB.alturaConjunto</code> em <code>case.cjs</code> e gere de novo com <code>node case.cjs</code>.</p>
   </div>
 </section>
 
@@ -98,7 +100,7 @@ footer{color:var(--t3);font-size:14px}
   </article>
 </section>
 
-<footer class="band">Arquivos no projeto: <code>hardware/case-esp32cam/</code> — <code>fixa-base.stl</code>, <code>fixa-tampa.stl</code>, <code>lipo-base.stl</code>, <code>lipo-tampa.stl</code> e o gerador <code>case.cjs</code>.</footer>
+<footer class="band">Arquivos no projeto: <code>hardware/case-esp32cam/</code> — <code>mb-usb-camera-*.stl</code>, <code>mb-usb-antena-*.stl</code>, <code>fixa-*.stl</code>, <code>lipo-*.stl</code> e o gerador <code>case.cjs</code>.</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
@@ -106,6 +108,24 @@ footer{color:var(--t3);font-size:14px}
 <script>
 {
   const VERSOES = {
+    'mb-usb-camera': {
+      titulo: 'Case com a MB · micro-USB do lado da câmera',
+      resumo: 'Sem solda: a ESP32-CAM encaixa na MB e o carregador vai direto no micro-USB. Imprima esta se o micro-USB da MB fica na mesma ponta do conector da câmera.',
+      medida: '57,1 × 32,6 × 27,0',
+      alturaBase: 25.4,
+      dados: [['Espaço interno', '53,5 × 29 × 23,8 mm'], ['Parede', '1,8 mm'], ['Furo da lente', 'Ø 8 mm'], ['Rasgo do micro-USB', '12 × 8 mm (cabe a capa do plugue)'], ['Nicho do capacitor', 'até Ø 10 × 14 mm'], ['Autonomia', '24 h na tomada']],
+      pecas: ['ESP32-CAM (AI-Thinker) com OV2640', 'ESP32-CAM-MB (placa do micro-USB)', 'Carregador de celular 5 V / 2 A + cabo micro-USB', 'Capacitor 470–1000 µF / 10 V (opcional, recomendado)'],
+      ligacao: '<ol><li>Encaixe a ESP32-CAM na MB, sem solda.</li><li>Ligue o carregador no <strong>micro-USB da MB</strong>: ela alimenta a ESP.</li><li>Capacitor nos pinos <strong>5V</strong> e <strong>GND</strong>: perna curta (lado da faixa) no GND. Ele fica em pé no nicho da ponta.</li><li>Carregador de pelo menos <strong>2 A</strong>: com menos, a placa reinicia quando liga o Wi-Fi.</li></ol>'
+    },
+    'mb-usb-antena': {
+      titulo: 'Case com a MB · micro-USB do lado da antena',
+      resumo: 'Sem solda: a ESP32-CAM encaixa na MB e o carregador vai direto no micro-USB. Imprima esta se o micro-USB fica na ponta da antena (a do módulo metálico).',
+      medida: '57,1 × 32,6 × 27,0',
+      alturaBase: 25.4,
+      dados: [['Espaço interno', '53,5 × 29 × 23,8 mm'], ['Parede', '1,8 mm'], ['Furo da lente', 'Ø 8 mm'], ['Rasgo do micro-USB', '12 × 8 mm (cabe a capa do plugue)'], ['Nicho do capacitor', 'até Ø 10 × 14 mm'], ['Autonomia', '24 h na tomada']],
+      pecas: ['ESP32-CAM (AI-Thinker) com OV2640', 'ESP32-CAM-MB (placa do micro-USB)', 'Carregador de celular 5 V / 2 A + cabo micro-USB', 'Capacitor 470–1000 µF / 10 V (opcional, recomendado)'],
+      ligacao: '<ol><li>Encaixe a ESP32-CAM na MB, sem solda.</li><li>Ligue o carregador no <strong>micro-USB da MB</strong>: ela alimenta a ESP.</li><li>Capacitor nos pinos <strong>5V</strong> e <strong>GND</strong>: perna curta (lado da faixa) no GND. Ele fica em pé no nicho da ponta.</li><li>Carregador de pelo menos <strong>2 A</strong>: com menos, a placa reinicia quando liga o Wi-Fi.</li></ol>'
+    },
     fixa: {
       titulo: 'Case fixa para a câmera da porta',
       medida: '47,6 × 34,6 × 18,2',
@@ -127,7 +147,7 @@ footer{color:var(--t3);font-size:14px}
   }
   const visor = document.getElementById('visor')
   const carregando = document.getElementById('carregando')
-  let versao = 'fixa', explodida = true
+  let versao = 'mb-usb-camera', explodida = true
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
   function ficha() {
@@ -138,7 +158,7 @@ footer{color:var(--t3);font-size:14px}
     document.getElementById('dados').innerHTML = v.dados.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')
     document.getElementById('pecas').innerHTML = v.pecas.map((p) => `<li>${esc(p)}</li>`).join('')
     document.getElementById('ligacao').innerHTML = v.ligacao
-    for (const k of ['fixa', 'lipo']) document.getElementById('v-' + k).setAttribute('aria-pressed', k === versao)
+    for (const k of Object.keys(VERSOES)) document.getElementById('v-' + k).setAttribute('aria-pressed', k === versao)
     document.getElementById('m-montada').setAttribute('aria-pressed', !explodida)
     document.getElementById('m-explodida').setAttribute('aria-pressed', explodida)
   }
@@ -209,8 +229,7 @@ footer{color:var(--t3);font-size:14px}
       renderer.render(cena, camera)
     })
     const trocar = (fn) => () => { fn(); ficha(); montar() }
-    document.getElementById('v-fixa').onclick = trocar(() => (versao = 'fixa'))
-    document.getElementById('v-lipo').onclick = trocar(() => (versao = 'lipo'))
+    for (const k of Object.keys(VERSOES)) document.getElementById('v-' + k).onclick = trocar(() => (versao = k))
     document.getElementById('m-montada').onclick = trocar(() => (explodida = false))
     document.getElementById('m-explodida').onclick = trocar(() => (explodida = true))
     renderer.domElement.addEventListener('pointerdown', () => (controles.autoRotate = false))
