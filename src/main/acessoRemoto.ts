@@ -21,6 +21,7 @@ import {
 } from './acesso'
 import { camerasVisiveis, listarGrupos } from './grupos'
 import { revogarSessoesCelular } from './banco'
+import { procurarCameras } from './camera'
 
 export function enderecosPrivados(): string[] {
   return Object.values(networkInterfaces())
@@ -265,7 +266,8 @@ export class AcessoRemoto {
               pode: {
                 armar: pode(usuario.papel, 'protecao.armar'),
                 privacidade: pode(usuario.papel, 'privacidade'),
-                aprovar: pode(usuario.papel, 'aprovar.nivel3')
+                aprovar: pode(usuario.papel, 'aprovar.nivel3'),
+                cameras: pode(usuario.papel, 'cameras.gerenciar')
               },
               aprovacoes:
                 this.comandos && pode(usuario.papel, 'aprovar.nivel3')
@@ -367,6 +369,59 @@ export class AcessoRemoto {
               } finally {
                 this.conversando = false
               }
+            } catch (e) {
+              responder(400, { erro: (e as Error).message })
+            }
+          })
+          return
+        }
+        // Cadastrar câmera pelo celular (só quem gerencia câmeras, como no PC).
+        // A busca roda no PC, que é quem está na rede de casa e tem socket cru.
+        if (url.pathname === '/cameras/procurar' && req.method === 'GET') {
+          if (!pode(usuario.papel, 'cameras.gerenciar')) {
+            res.writeHead(403).end()
+            return
+          }
+          const ja = new Set(this.central.listar().map((c) => c.endereco))
+          void procurarCameras()
+            .then((achados) =>
+              achados.filter((a) => a.tipo !== 'desconhecido' && !ja.has(a.url)).slice(0, 12)
+            )
+            .catch(() => [])
+            .then((achados) =>
+              res
+                .writeHead(200, { 'content-type': 'application/json' })
+                .end(JSON.stringify(achados.map(({ url: u, tipo }) => ({ url: u, tipo }))))
+            )
+          return
+        }
+        if (url.pathname === '/cameras' && req.method === 'POST') {
+          let corpo = ''
+          req.on('data', (d) => {
+            corpo += d
+            if (corpo.length > 4000) req.destroy()
+          })
+          req.on('end', async () => {
+            const responder = (status: number, dados: object): void =>
+              void res
+                .writeHead(status, { 'content-type': 'application/json' })
+                .end(JSON.stringify(dados))
+            try {
+              const quem = sessaoCelular(cookie)
+              if (!quem) return responder(403, { erro: 'Acesso revogado.' })
+              if (!pode(quem.papel, 'cameras.gerenciar'))
+                throw new Error('Sua conta não cadastra câmeras.')
+              const d = JSON.parse(corpo) as Record<string, unknown>
+              // Sempre câmera nova de REDE: editar e remover continuam no PC.
+              const nova = this.central.salvar({
+                id: '',
+                tipo: 'rede',
+                nome: String(d.nome ?? ''),
+                ambiente: String(d.ambiente ?? ''),
+                endereco: String(d.endereco ?? '')
+              })
+              await this.central.conectar(nova.id).catch(() => {})
+              responder(200, { ok: true, nome: nova.nome })
             } catch (e) {
               responder(400, { erro: (e as Error).message })
             }

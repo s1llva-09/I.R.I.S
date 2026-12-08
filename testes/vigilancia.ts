@@ -527,7 +527,7 @@ void app.whenReady().then(async () => {
       'Painel do celular tem somente consulta'
     )
     const seg = JSON.parse((await requisitar('/seguranca', 'GET', cookie)).body)
-    assert.deepEqual(seg.pode, { armar: true, privacidade: true, aprovar: true })
+    assert.deepEqual(seg.pode, { armar: true, privacidade: true, aprovar: true, cameras: true })
     assert.equal(seg.aprovacoes[0].id, 'p1', 'Admin vê o pedido de aprovação no celular')
     const comando = (d: object, ck = cookie, origin = origem): ReturnType<typeof requisitar> =>
       requisitar('/acao', 'POST', ck, JSON.stringify(d), origin)
@@ -582,8 +582,11 @@ void app.whenReady().then(async () => {
       'Convidado não conversa com a Íris pelo celular'
     )
     const segVisita = JSON.parse((await requisitar('/seguranca', 'GET', cookieVisita)).body)
-    assert.deepEqual(segVisita.pode, { armar: false, privacidade: false, aprovar: false })
+    assert.deepEqual(segVisita.pode, { armar: false, privacidade: false, aprovar: false, cameras: false })
     assert.equal(segVisita.reconhecimento, null, 'Convidado não vê cadastro nem reconhecimento')
+    const camVisita = await requisitar('/cameras', 'POST', cookieVisita, JSON.stringify({ nome: 'x', endereco: 'http://1.2.3.4/' }), origem)
+    assert.match(camVisita.body, /não cadastra câmeras/, 'Convidado não cadastra câmera pelo celular')
+    assert.equal((await requisitar('/cameras/procurar', 'GET', cookieVisita)).status, 403)
     assert.equal((await requisitar('/visao', 'GET', cookieVisita)).status, 404)
     assert.equal(seg.reconhecimento.conhecidos[0], 'Pablo')
     assert.equal((await requisitar('/visao', 'GET', cookie)).status, 200)

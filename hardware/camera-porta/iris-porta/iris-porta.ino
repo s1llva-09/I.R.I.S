@@ -4,6 +4,7 @@
 // Entrega o vídeo em MJPEG no endereço que a Íris já procura:
 //   http://IP:81/stream        (vídeo)
 //   http://IP/capture          (uma foto)
+//   http://iris-porta.local    (página para ver no celular, mesmo com o PC desligado)
 // Na Arduino IDE: placa "AI Thinker ESP32-CAM", pacote esp32 da Espressif.
 //
 // Sem o painel de controle do exemplo CameraWebServer: lá qualquer um na rede
@@ -70,9 +71,22 @@ bool autorizado(httpd_req_t *req) {
   return strcmp(valor, CHAVE) == 0;
 }
 
+// Página para ver a câmera direto no celular, no Wi-Fi de casa, mesmo com o PC
+// desligado: http://iris-porta.local (ou http://IP). Sem a Íris não há detecção
+// nem alerta — é só a imagem ao vivo.
+static const char PAGINA[] = R"HTML(<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Câmera da porta</title>
+<style>body{margin:0;background:#061019;color:#eaf2f7;font:15px system-ui,sans-serif;display:grid;min-height:100vh;place-items:center}
+main{width:min(100%,720px);padding:16px}img{width:100%;border-radius:14px;border:1px solid #1a3042;background:#0c1a26;aspect-ratio:4/3;object-fit:contain}
+p{color:#8ea4b5;font-size:13px}</style></head><body><main><h1 style="font-size:20px">Câmera da porta</h1>
+<img id="v" alt="Vídeo ao vivo"><p>Ao vivo, direto da placa. A detecção e os alertas ficam com a Íris no PC.
+A placa manda vídeo para um aparelho por vez: feche esta página para a Íris voltar a ver.</p></main>
+<script>document.getElementById('v').src='http://'+location.hostname+':81/stream'+location.search</script></body></html>)HTML";
+
 static esp_err_t paginaInicial(httpd_req_t *req) {
-  httpd_resp_set_type(req, "text/plain; charset=utf-8");
-  return httpd_resp_sendstr(req, "I.R.I.S - camera da porta. Video em :81/stream, foto em /capture.");
+  if (!autorizado(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "chave invalida");
+  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  return httpd_resp_sendstr(req, PAGINA);
 }
 
 static esp_err_t foto(httpd_req_t *req) {

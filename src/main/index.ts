@@ -570,6 +570,18 @@ function vigiar(l: Leitura): void {
   })
 
   entregarAviso({ id, texto, gatilho: 'vigilância', momento: new Date().toISOString() })
+  // E no celular de quem pode ver eventos: antes este alerta ficava só no PC, e
+  // fora de casa (o caso que importa) ninguém via. Contagem, nunca identidade.
+  const contas = new Set(
+    usuariosBanco()
+      .filter((u) => u.ativo && pode(u.papel, 'eventos.ver'))
+      .map((u) => u.id)
+  )
+  avisarContas(contas, {
+    title: 'I.R.I.S · Alerta de presença',
+    body: texto.replace(/^Vigilância: /, ''),
+    id: `presenca-${id}`
+  }).catch(() => {})
 }
 
 // ---------- ponte com o renderer ----------

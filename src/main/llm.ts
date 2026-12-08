@@ -423,11 +423,15 @@ type Eventos = {
  * `minhas_tarefas` no turno derruba a checagem: listar a fila fala de fila
  * legitimamente, e falso positivo aqui ensina a ignorar o aviso.
  */
-const PROMETEU_FILA = /(na fila|enfileirad|agendad|agendei|em segundo plano|aviso quando terminar)/i
+// Só a PROMESSA afirmativa: "não há tarefas na fila" (o resumo do dia lista a
+// fila) disparava o aviso falso, e aviso falso ensina a ignorar o verdadeiro.
+const PROMETEU_FILA =
+  /(enfileirad|enfileirei|agendei|tarefa agendada|coloquei na fila|(ficou|está|vai pra|vai para a) fila|em segundo plano|aviso quando terminar)/i
 
 export function semMentir(texto: string, usadas: Set<string>): string {
   if (!PROMETEU_FILA.test(texto)) return texto
-  if (usadas.has('agendar_tarefa') || usadas.has('minhas_tarefas')) return texto
+  if (usadas.has('agendar_tarefa') || usadas.has('minhas_tarefas') || usadas.has('resumo_do_dia'))
+    return texto
 
   // Vira dado: quantas vezes o modelo prometeu trabalho que não existia é
   // uma linha da tabela comparativa entre modelos.

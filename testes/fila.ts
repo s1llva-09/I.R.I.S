@@ -351,6 +351,9 @@ function promessaFalsa(): void {
     'listar a fila não é promessa'
   )
   ok(semMentir('abri o Spotify', new Set()) === 'abri o Spotify', 'texto sem promessa passa')
+  const resumo = 'Não teve detecção em casa. Não há tarefas na fila agora.'
+  ok(semMentir(resumo, new Set()) === resumo, 'fila vazia não é promessa')
+  ok(semMentir(resumo, new Set(['resumo_do_dia'])) === resumo, 'o resumo do dia fala da fila')
 }
 
 /**

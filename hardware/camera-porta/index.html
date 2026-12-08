@@ -182,26 +182,27 @@ html{scroll-padding-top:24px}
 // Entrega o vídeo em MJPEG no endereço que a Íris já procura:
 //   http://IP:81/stream        (vídeo)
 //   http://IP/capture          (uma foto)
-// Na Arduino IDE: placa &quot;AI Thinker ESP32-CAM&quot;, pacote esp32 da Espressif.
+//   http://iris-porta.local    (página para ver no celular, mesmo com o PC desligado)
+// Na Arduino IDE: placa "AI Thinker ESP32-CAM", pacote esp32 da Espressif.
 //
 // Sem o painel de controle do exemplo CameraWebServer: lá qualquer um na rede
 // muda resolução, flash e configurações. Aqui só sai imagem.
 
 #include &lt;WiFi.h&gt;
 #include &lt;ESPmDNS.h&gt;
-#include &quot;esp_camera.h&quot;
-#include &quot;esp_http_server.h&quot;
+#include "esp_camera.h"
+#include "esp_http_server.h"
 
 // ---- Ajuste aqui ------------------------------------------------------------
-const char *WIFI_NOME = &quot;NOME_DO_WIFI&quot;;   // rede de 2,4 GHz (a ESP32 não conecta em 5 GHz)
-const char *WIFI_SENHA = &quot;SENHA_DO_WIFI&quot;;
+const char *WIFI_NOME = "NOME_DO_WIFI";   // rede de 2,4 GHz (a ESP32 não conecta em 5 GHz)
+const char *WIFI_SENHA = "SENHA_DO_WIFI";
 
 // Nome na rede: também abre em http://iris-porta.local:81/stream
-const char *NOME_NA_REDE = &quot;iris-porta&quot;;
+const char *NOME_NA_REDE = "iris-porta";
 
-// Chave opcional. Vazia = sem chave (a &quot;Buscar na rede&quot; da Íris acha sozinha).
+// Chave opcional. Vazia = sem chave (a "Buscar na rede" da Íris acha sozinha).
 // Com chave, cadastre na Íris colando http://IP:81/stream?chave=SUA_CHAVE
-const char *CHAVE = &quot;&quot;;
+const char *CHAVE = "";
 
 // VGA (640x480) é o bom equilíbrio para o detector do PC. Opções:
 // FRAMESIZE_QVGA (320x240), FRAMESIZE_VGA, FRAMESIZE_SVGA (800x600), FRAMESIZE_XGA (1024x768)
@@ -230,39 +231,52 @@ const bool ESPELHAR = false;         // imagem espelhada? true
 #define PCLK_GPIO_NUM 22
 #define LED_FLASH_GPIO 4
 
-#define PART_BOUNDARY &quot;123456789000000000000987654321&quot;
-static const char *TIPO_STREAM = &quot;multipart/x-mixed-replace;boundary=&quot; PART_BOUNDARY;
-static const char *SEPARADOR = &quot;\r\n--&quot; PART_BOUNDARY &quot;\r\n&quot;;
-static const char *CABECALHO_QUADRO = &quot;Content-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n&quot;;
+#define PART_BOUNDARY "123456789000000000000987654321"
+static const char *TIPO_STREAM = "multipart/x-mixed-replace;boundary=" PART_BOUNDARY;
+static const char *SEPARADOR = "\r\n--" PART_BOUNDARY "\r\n";
+static const char *CABECALHO_QUADRO = "Content-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n";
 
 httpd_handle_t servidorFoto = NULL;
 httpd_handle_t servidorVideo = NULL;
 volatile int falhasSeguidas = 0;
 
 bool autorizado(httpd_req_t *req) {
-  if (CHAVE[0] == &#x27;\0&#x27;) return true;
+  if (CHAVE[0] == '\0') return true;
   char consulta[128];
   char valor[64];
   if (httpd_req_get_url_query_str(req, consulta, sizeof(consulta)) != ESP_OK) return false;
-  if (httpd_query_key_value(consulta, &quot;chave&quot;, valor, sizeof(valor)) != ESP_OK) return false;
+  if (httpd_query_key_value(consulta, "chave", valor, sizeof(valor)) != ESP_OK) return false;
   return strcmp(valor, CHAVE) == 0;
 }
 
+// Página para ver a câmera direto no celular, no Wi-Fi de casa, mesmo com o PC
+// desligado: http://iris-porta.local (ou http://IP). Sem a Íris não há detecção
+// nem alerta — é só a imagem ao vivo.
+static const char PAGINA[] = R"HTML(&lt;!doctype html&gt;&lt;html lang="pt-BR"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;
+&lt;meta name="viewport" content="width=device-width,initial-scale=1"&gt;&lt;title&gt;Câmera da porta&lt;/title&gt;
+&lt;style&gt;body{margin:0;background:#061019;color:#eaf2f7;font:15px system-ui,sans-serif;display:grid;min-height:100vh;place-items:center}
+main{width:min(100%,720px);padding:16px}img{width:100%;border-radius:14px;border:1px solid #1a3042;background:#0c1a26;aspect-ratio:4/3;object-fit:contain}
+p{color:#8ea4b5;font-size:13px}&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;main&gt;&lt;h1 style="font-size:20px"&gt;Câmera da porta&lt;/h1&gt;
+&lt;img id="v" alt="Vídeo ao vivo"&gt;&lt;p&gt;Ao vivo, direto da placa. A detecção e os alertas ficam com a Íris no PC.
+A placa manda vídeo para um aparelho por vez: feche esta página para a Íris voltar a ver.&lt;/p&gt;&lt;/main&gt;
+&lt;script&gt;document.getElementById('v').src='http://'+location.hostname+':81/stream'+location.search&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;)HTML";
+
 static esp_err_t paginaInicial(httpd_req_t *req) {
-  httpd_resp_set_type(req, &quot;text/plain; charset=utf-8&quot;);
-  return httpd_resp_sendstr(req, &quot;I.R.I.S - camera da porta. Video em :81/stream, foto em /capture.&quot;);
+  if (!autorizado(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "chave invalida");
+  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  return httpd_resp_sendstr(req, PAGINA);
 }
 
 static esp_err_t foto(httpd_req_t *req) {
-  if (!autorizado(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, &quot;chave invalida&quot;);
+  if (!autorizado(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "chave invalida");
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) {
     falhasSeguidas++;
     return httpd_resp_send_500(req);
   }
   falhasSeguidas = 0;
-  httpd_resp_set_type(req, &quot;image/jpeg&quot;);
-  httpd_resp_set_hdr(req, &quot;Cache-Control&quot;, &quot;no-store&quot;);
+  httpd_resp_set_type(req, "image/jpeg");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   esp_err_t res = httpd_resp_send(req, (const char *)fb-&gt;buf, fb-&gt;len);
   esp_camera_fb_return(fb);
   return res;
@@ -270,10 +284,10 @@ static esp_err_t foto(httpd_req_t *req) {
 
 // Um cliente por vez: o servidor fica preso neste laço enquanto a conexão durar.
 static esp_err_t video(httpd_req_t *req) {
-  if (!autorizado(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, &quot;chave invalida&quot;);
+  if (!autorizado(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "chave invalida");
   esp_err_t res = httpd_resp_set_type(req, TIPO_STREAM);
   if (res != ESP_OK) return res;
-  httpd_resp_set_hdr(req, &quot;Cache-Control&quot;, &quot;no-store&quot;);
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   char cabecalho[80];
   while (true) {
     camera_fb_t *fb = esp_camera_fb_get();
@@ -330,7 +344,7 @@ bool iniciarCamera() {
   }
   esp_err_t erro = esp_camera_init(&amp;config);
   if (erro != ESP_OK) {
-    Serial.printf(&quot;Camera init failed with error 0x%x (confira o flat da camera)\n&quot;, erro);
+    Serial.printf("Camera init failed with error 0x%x (confira o flat da camera)\n", erro);
     return false;
   }
   sensor_t *s = esp_camera_sensor_get();
@@ -342,8 +356,8 @@ bool iniciarCamera() {
 void iniciarServidores() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.server_port = 80;
-  httpd_uri_t raiz = { .uri = &quot;/&quot;, .method = HTTP_GET, .handler = paginaInicial, .user_ctx = NULL };
-  httpd_uri_t captura = { .uri = &quot;/capture&quot;, .method = HTTP_GET, .handler = foto, .user_ctx = NULL };
+  httpd_uri_t raiz = { .uri = "/", .method = HTTP_GET, .handler = paginaInicial, .user_ctx = NULL };
+  httpd_uri_t captura = { .uri = "/capture", .method = HTTP_GET, .handler = foto, .user_ctx = NULL };
   if (httpd_start(&amp;servidorFoto, &amp;config) == ESP_OK) {
     httpd_register_uri_handler(servidorFoto, &amp;raiz);
     httpd_register_uri_handler(servidorFoto, &amp;captura);
@@ -351,7 +365,7 @@ void iniciarServidores() {
   // O vídeo em outra porta (81), como no exemplo oficial: uma foto não espera o vídeo.
   config.server_port = 81;
   config.ctrl_port += 1;
-  httpd_uri_t stream = { .uri = &quot;/stream&quot;, .method = HTTP_GET, .handler = video, .user_ctx = NULL };
+  httpd_uri_t stream = { .uri = "/stream", .method = HTTP_GET, .handler = video, .user_ctx = NULL };
   if (httpd_start(&amp;servidorVideo, &amp;config) == ESP_OK) {
     httpd_register_uri_handler(servidorVideo, &amp;stream);
   }
@@ -360,7 +374,7 @@ void iniciarServidores() {
 void setup() {
   Serial.begin(115200);
   Serial.println();
-  Serial.println(&quot;I.R.I.S - camera da porta&quot;);
+  Serial.println("I.R.I.S - camera da porta");
 
   // LED de flash apagado: aceso, denuncia a câmera e esquenta a placa.
   pinMode(LED_FLASH_GPIO, OUTPUT);
@@ -376,27 +390,27 @@ void setup() {
   WiFi.setSleep(false);  // economia de energia do Wi-Fi trava o vídeo
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_NOME, WIFI_SENHA);
-  Serial.print(&quot;Conectando ao Wi-Fi&quot;);
+  Serial.print("Conectando ao Wi-Fi");
   unsigned long inicio = millis();
   while (WiFi.status() != WL_CONNECTED) {
     delay(500);
-    Serial.print(&quot;.&quot;);
+    Serial.print(".");
     if (millis() - inicio &gt; 30000) {
-      Serial.println(&quot;\nNao conectou: confira nome, senha e se a rede e 2,4 GHz. Reiniciando.&quot;);
+      Serial.println("\nNao conectou: confira nome, senha e se a rede e 2,4 GHz. Reiniciando.");
       ESP.restart();
     }
   }
-  Serial.println(&quot;\nWiFi connected&quot;);
+  Serial.println("\nWiFi connected");
 
-  if (MDNS.begin(NOME_NA_REDE)) MDNS.addService(&quot;http&quot;, &quot;tcp&quot;, 80);
+  if (MDNS.begin(NOME_NA_REDE)) MDNS.addService("http", "tcp", 80);
   iniciarServidores();
 
   String ip = WiFi.localIP().toString();
-  Serial.println(&quot;Camera Ready! Use &#x27;http://&quot; + ip + &quot;&#x27; to connect&quot;);
-  String endereco = &quot;http://&quot; + ip + &quot;:81/stream&quot;;
-  if (CHAVE[0] != &#x27;\0&#x27;) endereco += String(&quot;?chave=&quot;) + CHAVE;
-  Serial.println(&quot;Na Iris, cadastre: &quot; + endereco);
-  Serial.println(&quot;Ou pelo nome: http://&quot; + String(NOME_NA_REDE) + &quot;.local:81/stream&quot;);
+  Serial.println("Camera Ready! Use 'http://" + ip + "' to connect");
+  String endereco = "http://" + ip + ":81/stream";
+  if (CHAVE[0] != '\0') endereco += String("?chave=") + CHAVE;
+  Serial.println("Na Iris, cadastre: " + endereco);
+  Serial.println("Ou pelo nome: http://" + String(NOME_NA_REDE) + ".local:81/stream");
 }
 
 void loop() {
@@ -409,7 +423,7 @@ void loop() {
     semWifiDesde = 0;
   }
   if (falhasSeguidas &gt; 20) {
-    Serial.println(&quot;Camera falhando seguido. Reiniciando.&quot;);
+    Serial.println("Camera falhando seguido. Reiniciando.");
     ESP.restart();
   }
   delay(1000);
@@ -437,6 +451,7 @@ void loop() {
     <li><label><input type="checkbox" id="i-busca"><span>Clique em <strong>Buscar na rede</strong> (ela procura a porta 81 sozinha) ou cole <code>http://IP:81/stream</code> e clique em <strong>Testar endereço</strong></span></label></li>
     <li><label><input type="checkbox" id="i-nome"><span>Dê o nome <strong>Porta</strong>, escolha o ambiente e o grupo, e salve</span></label></li>
     <li><label><input type="checkbox" id="i-areas"><span>Em <strong>Fora de casa</strong>, marque a área da entrada no chão da imagem</span></label></li>
+    <li><label><input type="checkbox" id="i-celular"><span>Para espiar <strong>sem o PC ligado</strong>: no Wi-Fi de casa, abra <code>http://iris-porta.local</code> no Safari do celular. É só a imagem ao vivo; detecção e alertas precisam da Íris no PC.</span></label></li>
     <li><label><input type="checkbox" id="i-voz"><span>Teste falando: <em>"Íris, mostra a câmera da porta"</em></span></label></li>
   </ul>
   <p class="aviso"><strong>Sem senha por padrão.</strong> Qualquer um no seu Wi-Fi vê a imagem. Para fechar, preencha <code>CHAVE</code> no código e cadastre na Íris colando <code>http://IP:81/stream?chave=SUA_CHAVE</code>. Nunca abra porta para ela no roteador: para ver de fora, use a Íris no celular pela VPN.</p>
