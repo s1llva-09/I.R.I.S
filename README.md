@@ -126,6 +126,9 @@ A Íris usa o exemplo oficial **CameraWebServer**, que entrega MJPEG em `http://
 4. Na Íris: **Buscar na rede** ou cole `http://IP:81/stream` → **Testar endereço** → cadastre
    como fonte **Rede**. O CameraWebServer atende um cliente de vídeo por vez.
 
+O passo a passo completo (montagem, gravação, problemas comuns) está em
+[`hardware/camera-porta/index.html`](hardware/camera-porta/index.html).
+
 Em [`hardware/case-esp32cam`](hardware/case-esp32cam) há duas cases prontas para imprimir:
 uma **fixa** (47,6 × 34,6 × 18,2 mm, na tomada) e uma com **bateria LiPo** 2000 mAh
 (58 × 59,6 × 29,9 mm, ~5 h transmitindo).

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ligando a câmera da porta</title>
+<meta name="claude:search" content="Guia passo a passo para montar e ligar uma ESP32-CAM com a placa ESP32-CAM-MB: montagem da câmera, gravação do CameraWebServer pela Arduino IDE, teste no navegador e cadastro como câmera de rede. Lista de verificação com caixas de marcar, desenho da placa com as peças nomeadas, tabela de problemas comuns e medidas para a case. Visual escuro de bancada eletrônica em azul-marinho e ciano.">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: bancada de eletrônica, instrução clara e calma, um passo de cada vez
+   IDEA: a folha de montagem que vem na caixa de um kit, com checklist
+   PICTURE: a ESP32-CAM encaixada na MB, desenhada grande, com cada peça nomeada
+   COLOUR and TYPE: marinho e ciano da Íris; Chakra Petch nos títulos, IBM Plex no texto
+   LAYOUT: desenho e progresso no topo, passos numerados em coluna, problemas em tabela */
+:root{color-scheme:light dark;--bg:light-dark(#eef4f7,#061019);--chapa:light-dark(#ffffff,#0c1a26);--fio:light-dark(#cfdde6,#1a3042);--ink:light-dark(#0b1a26,#eaf2f7);--t2:light-dark(#33495a,#b6c7d4);--t3:light-dark(#5b7183,#8ea4b5);--ciano:light-dark(#0a8597,#35e0f2);--sobre:light-dark(#ffffff,#04121a);--alerta:light-dark(#9a5a00,#f2c46d);--pcb:light-dark(#20323f,#13222e);--pcb2:light-dark(#2d4554,#1d3343)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1040px;margin:0 auto}
+h1,h2{font-family:"Chakra Petch",sans-serif;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:24px}
+p{margin:0 0 12px}
+a{color:var(--ciano)}
+code,kbd{font:500 14px "IBM Plex Mono",ui-monospace,monospace;overflow-wrap:anywhere}
+code{padding:1px 6px;border-radius:6px;background:color-mix(in srgb,var(--ciano) 12%,transparent)}
+kbd{padding:1px 7px;border:1px solid var(--fio);border-bottom-width:2px;border-radius:6px;background:var(--chapa)}
+pre,.scroll{overflow-x:auto}
+.topo{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(20px,4vw,48px);align-items:center}
+.lead{font-size:17px;color:var(--t2);max-width:46ch;margin-top:14px}
+.progresso{margin-top:22px;max-width:420px}
+.barra{height:10px;border-radius:99px;background:var(--fio);overflow:hidden}
+.barra i{display:block;height:100%;width:0;background:var(--ciano);border-radius:99px;transition:width .35s}
+.progresso small{display:block;margin-top:6px;color:var(--t3);font-size:14px}
+.fig{position:relative;aspect-ratio:560/400;width:100%}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:500 13px "IBM Plex Sans",sans-serif;fill:var(--t2)}
+.fig .nome{font-weight:600;fill:var(--ink)}
+.scrollnav{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.scrollnav a{flex:none;padding:8px 13px;border:1px solid var(--fio);border-radius:99px;text-decoration:none;color:var(--t2);font-size:14px;background:var(--chapa)}
+.passo{display:grid;grid-template-columns:56px minmax(0,1fr);gap:4px 18px;padding:28px 0;border-top:1px solid var(--fio)}
+.passo:first-of-type{border-top:0}
+.num{font:700 30px "Chakra Petch",sans-serif;color:var(--ciano);line-height:1}
+.passo h2{margin-bottom:10px}
+.lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.lista label{display:flex;gap:12px;align-items:flex-start;padding:11px 14px;border:1px solid var(--fio);border-radius:12px;background:var(--chapa);cursor:pointer;line-height:1.5}
+.lista input{appearance:none;flex:none;width:22px;height:22px;margin:1px 0 0;border:2px solid var(--t3);border-radius:6px;display:grid;place-items:center;cursor:pointer}
+.lista input:checked{background:var(--ciano);border-color:var(--ciano)}
+.lista input:checked::after{content:"";width:10px;height:6px;border:solid var(--sobre);border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.lista input:focus-visible{outline:2px solid var(--ciano);outline-offset:2px}
+.lista label:has(input:checked) span{color:var(--t3);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--t3) 60%,transparent)}
+.aviso{margin:14px 0 0;padding:12px 14px;border-left:3px solid var(--alerta);border-radius:0 10px 10px 0;background:color-mix(in srgb,var(--alerta) 10%,transparent);color:var(--t2)}
+.aviso strong{color:var(--ink)}
+.codigo{position:relative;margin:12px 0}
+.codigo pre{margin:0;padding:16px 16px 16px;border:1px solid var(--fio);border-radius:12px;background:var(--chapa);font:500 14px/1.7 "IBM Plex Mono",monospace}
+.codigo button{position:absolute;top:8px;right:8px}
+button{min-height:44px;padding:0 16px;border:1px solid var(--fio);border-radius:10px;background:var(--chapa);color:var(--ink);font:600 14px "IBM Plex Sans",sans-serif;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ciano);outline-offset:2px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:12px 10px;border-bottom:1px solid var(--fio)}
+th{font-size:14px;color:var(--t3);font-weight:600}
+td:first-child{font-weight:600}
+td code{font-size:13px}
+.medidas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.medida{padding:14px;border:1px solid var(--fio);border-radius:12px;background:var(--chapa)}
+.medida b{display:block;font:700 18px "Chakra Petch",sans-serif}
+.medida span{font-size:14px;color:var(--t3)}
+footer{color:var(--t3);font-size:14px}
+html{scroll-padding-top:24px}
+@media(max-width:820px){.topo{grid-template-columns:minmax(0,1fr)}.medidas{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.passo{grid-template-columns:minmax(0,1fr)}.num{font-size:24px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--fio)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--t3);font-weight:600}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.barra i{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band">
+  <div class="wrap topo">
+    <div>
+      <h1>Ligando a câmera da porta</h1>
+      <p class="lead">ESP32-CAM encaixada na MB, gravada com o exemplo oficial da Espressif e cadastrada na Íris como câmera de rede. Sem solda. Leva uns 40 minutos na primeira vez.</p>
+      <div class="progresso" aria-live="polite">
+        <div class="barra"><i id="barra"></i></div>
+        <small id="contagem">0 de 0 feitos</small>
+      </div>
+    </div>
+    <div class="fig" role="img" aria-label="Desenho da ESP32-CAM encaixada sobre a placa MB, de lado: câmera com a lente em cima, módulo com antena, botões IO0 e RST e a entrada micro-USB na MB">
+      <svg viewBox="0 0 560 400">
+        <defs>
+          <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--pcb2)"/><stop offset="1" stop-color="var(--pcb)"/></linearGradient>
+          <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9d4db"/><stop offset="1" stop-color="#8b9aa5"/></linearGradient>
+        </defs>
+        <ellipse cx="280" cy="338" rx="230" ry="16" fill="var(--fio)" opacity=".6"/>
+        <!-- MB embaixo -->
+        <rect x="80" y="262" width="400" height="20" rx="4" fill="url(#g1)" stroke="var(--fio)"/>
+        <rect x="64" y="244" width="40" height="20" rx="3" fill="url(#g2)"/>
+        <rect x="240" y="250" width="22" height="12" rx="3" fill="var(--t3)"/><rect x="300" y="250" width="22" height="12" rx="3" fill="var(--t3)"/>
+        <!-- headers -->
+        <rect x="110" y="196" width="340" height="54" rx="3" fill="#0d0f12" opacity=".92"/>
+        <!-- ESP em cima -->
+        <rect x="80" y="180" width="400" height="16" rx="4" fill="url(#g1)" stroke="var(--fio)"/>
+        <rect x="250" y="150" width="220" height="30" rx="3" fill="url(#g2)"/>
+        <path d="M262 158h20v8h-12v6h24v-14h12v14" fill="none" stroke="#6b7b86" stroke-width="2"/>
+        <!-- câmera -->
+        <rect x="120" y="148" width="70" height="32" rx="4" fill="#15181c"/>
+        <rect x="134" y="118" width="42" height="30" rx="5" fill="#1d2126"/>
+        <circle cx="155" cy="114" r="15" fill="#0b0d10" stroke="var(--ciano)" stroke-width="3"/>
+        <circle cx="155" cy="114" r="6" fill="var(--ciano)" opacity=".85"/>
+        <rect x="96" y="172" width="34" height="8" rx="2" fill="#c9a24a"/>
+        <!-- capacitor -->
+        <rect x="498" y="214" width="26" height="48" rx="6" fill="#20449a"/>
+        <rect x="498" y="214" width="8" height="48" fill="#d0d8ec" opacity=".75"/>
+        <path d="M504 262v14M518 262v14" stroke="#b9c4cc" stroke-width="2"/>
+        <!-- rótulos -->
+        <g stroke="var(--t3)" stroke-width="1.2" fill="none">
+          <path d="M155 98V58h-40"/><path d="M360 150V58h40"/><path d="M84 244v-34H40"/><path d="M251 250v-16h-6"/><path d="M280 282v34"/><path d="M113 172l-30-60"/>
+        </g>
+        <text x="20" y="54" class="nome">Lente</text><text x="20" y="72">tire a película</text>
+        <text x="405" y="54" class="nome">ESP32-CAM</text><text x="405" y="72">antena nesta ponta</text>
+        <text x="8" y="196" class="nome">Micro-USB</text><text x="8" y="214" text-anchor="start">da MB</text>
+        <text x="236" y="230" text-anchor="end" class="nome">IO0 · RST</text>
+        <text x="511" y="296" class="nome" text-anchor="middle">Capacitor</text><text x="511" y="313" text-anchor="middle">5V e GND</text>
+        <text x="280" y="334" text-anchor="middle" class="nome">ESP32-CAM-MB</text>
+        <text x="40" y="104" class="nome">Flat</text>
+      </svg>
+    </div>
+  </div>
+  <div class="wrap"><nav class="scrollnav scroll" aria-label="Seções">
+    <a href="#separar">Separar</a><a href="#montar">Montar</a><a href="#pc">PC</a><a href="#gravar">Gravar</a><a href="#testar">Testar</a><a href="#iris">Íris</a><a href="#problemas">Problemas</a><a href="#case">Case</a>
+  </nav></div>
+</section>
+
+<section class="band" style="padding-top:0">
+<div class="wrap">
+
+<div class="passo" id="separar"><div class="num">01</div><div>
+  <h2>Separe na bancada</h2>
+  <ul class="lista">
+    <li><label><input type="checkbox" id="c-placa"><span>ESP32-CAM (AI-Thinker) com a câmera OV2640 e a placa ESP32-CAM-MB</span></label></li>
+    <li><label><input type="checkbox" id="c-cabo"><span>Cabo micro-USB <strong>de dados</strong>. Cabo só de carga liga a placa mas o PC não enxerga.</span></label></li>
+    <li><label><input type="checkbox" id="c-fonte"><span>Carregador de celular 5 V / <strong>2 A</strong> para quando ela ficar na porta</span></label></li>
+    <li><label><input type="checkbox" id="c-cap"><span>Capacitor eletrolítico 470–1000 µF, 10 V ou mais (opcional, recomendado)</span></label></li>
+    <li><label><input type="checkbox" id="c-wifi"><span>Nome e senha do Wi-Fi de <strong>2,4 GHz</strong>. A ESP32 não conecta em rede 5 GHz.</span></label></li>
+  </ul>
+</div></div>
+
+<div class="passo" id="montar"><div class="num">02</div><div>
+  <h2>Monte a placa</h2>
+  <ul class="lista">
+    <li><label><input type="checkbox" id="m-flat"><span>Câmera: levante a trava preta do conector, entre o flat com os contatos dourados virados para a placa, até o fim, e baixe a trava. Torto ou pela metade dá erro de câmera depois.</span></label></li>
+    <li><label><input type="checkbox" id="m-pelicula"><span>Tire a película de proteção da lente</span></label></li>
+    <li><label><input type="checkbox" id="m-mb"><span>Encaixe a ESP32-CAM na MB com a câmera para cima. Os nomes dos pinos (5V, GND, U0R…) batem nas duas placas: confira antes de apertar.</span></label></li>
+    <li><label><input type="checkbox" id="m-cap"><span>Capacitor nos pinos <strong>5V</strong> e <strong>GND</strong>, perna curta (o lado da faixa) no GND. Pode ficar para o final, depois de tudo funcionar.</span></label></li>
+  </ul>
+  <p class="aviso"><strong>Capacitor ao contrário estoura.</strong> A faixa com o sinal de menos vai sempre no GND.</p>
+</div></div>
+
+<div class="passo" id="pc"><div class="num">03</div><div>
+  <h2>Prepare o PC</h2>
+  <ul class="lista">
+    <li><label><input type="checkbox" id="p-ide"><span>Instale a <a href="https://www.arduino.cc/en/software">Arduino IDE 2</a></span></label></li>
+    <li><label><input type="checkbox" id="p-pacote"><span>Na IDE: <kbd>Ferramentas</kbd> → <kbd>Placa</kbd> → <kbd>Gerenciador de placas</kbd>, procure <strong>esp32</strong> e instale o da <strong>Espressif Systems</strong></span></label></li>
+    <li><label><input type="checkbox" id="p-porta"><span>Ligue a MB no PC. No Gerenciador de Dispositivos do Windows tem que aparecer <code>USB-SERIAL CH340 (COMx)</code>. Se não aparecer, troque o cabo (provável que seja só de carga) ou instale o driver CH340 do site da WCH.</span></label></li>
+  </ul>
+</div></div>
+
+<div class="passo" id="gravar"><div class="num">04</div><div>
+  <h2>Grave o CameraWebServer</h2>
+  <ul class="lista">
+    <li><label><input type="checkbox" id="g-placa"><span><kbd>Ferramentas</kbd> → <kbd>Placa</kbd> → <kbd>esp32</kbd> → <strong>AI Thinker ESP32-CAM</strong>, e em <kbd>Porta</kbd> a COM do CH340</span></label></li>
+    <li><label><input type="checkbox" id="g-exemplo"><span><kbd>Arquivo</kbd> → <kbd>Exemplos</kbd> → <kbd>ESP32</kbd> → <kbd>Camera</kbd> → <strong>CameraWebServer</strong></span></label></li>
+    <li><label><input type="checkbox" id="g-modelo"><span>Deixe só o modelo AI-Thinker ativo. Nas versões novas a lista fica na aba <code>board_config.h</code>; nas antigas, no topo do <code>.ino</code>. Ponha <code>//</code> na frente do <code>CAMERA_MODEL_ESP_EYE</code> e tire do <code>AI_THINKER</code>.</span></label></li>
+    <li><label><input type="checkbox" id="g-wifi"><span>No <code>.ino</code>, preencha o nome e a senha do Wi-Fi</span></label></li>
+    <li><label><input type="checkbox" id="g-upload"><span>Clique em <kbd>Carregar</kbd> (a seta). Espere aparecer <code>Hard resetting via RTS pin...</code></span></label></li>
+  </ul>
+  <div class="codigo">
+<pre id="trecho">#define CAMERA_MODEL_AI_THINKER // Has PSRAM
+
+const char *ssid = "NOME_DO_WIFI";
+const char *password = "SENHA_DO_WIFI";</pre>
+    <button type="button" id="copiar">Copiar</button>
+  </div>
+  <p class="aviso"><strong>Deu <code>Failed to connect to ESP32</code>?</strong> Segure o botão <strong>IO0</strong> da MB, aperte e solte o <strong>RST</strong>, clique em Carregar e solte o IO0 quando aparecer <code>Connecting...</code>. Depois de gravar, aperte RST uma vez.</p>
+</div></div>
+
+<div class="passo" id="testar"><div class="num">05</div><div>
+  <h2>Ache o IP e teste</h2>
+  <ul class="lista">
+    <li><label><input type="checkbox" id="t-serial"><span><kbd>Ferramentas</kbd> → <kbd>Monitor serial</kbd>, velocidade <strong>115200</strong>, e aperte RST. Em alguns segundos aparece <code>WiFi connected</code> e <code>Camera Ready! Use 'http://192.168.x.x' to connect</code>. Anote esse IP.</span></label></li>
+    <li><label><input type="checkbox" id="t-painel"><span>No navegador do PC, abra <code>http://IP</code> e clique em <strong>Start Stream</strong>. Se aparecer imagem, a placa está pronta.</span></label></li>
+    <li><label><input type="checkbox" id="t-fechar"><span>Feche essa aba antes de ir para a Íris. O CameraWebServer manda vídeo para <strong>um cliente por vez</strong>.</span></label></li>
+    <li><label><input type="checkbox" id="t-ip"><span>No roteador, reserve esse IP para a placa (DHCP estático, pelo MAC). Sem isso o IP pode mudar e a Íris perde a câmera.</span></label></li>
+  </ul>
+</div></div>
+
+<div class="passo" id="iris"><div class="num">06</div><div>
+  <h2>Cadastre na Íris</h2>
+  <ul class="lista">
+    <li><label><input type="checkbox" id="i-add"><span><strong>Segurança</strong> → <strong>Câmeras</strong> → adicionar câmera → fonte <strong>Rede</strong></span></label></li>
+    <li><label><input type="checkbox" id="i-busca"><span>Clique em <strong>Buscar na rede</strong> (ela procura a porta 81 sozinha) ou cole <code>http://IP:81/stream</code> e clique em <strong>Testar endereço</strong></span></label></li>
+    <li><label><input type="checkbox" id="i-nome"><span>Dê o nome <strong>Porta</strong>, escolha o ambiente e o grupo, e salve</span></label></li>
+    <li><label><input type="checkbox" id="i-areas"><span>Em <strong>Fora de casa</strong>, marque a área da entrada no chão da imagem</span></label></li>
+    <li><label><input type="checkbox" id="i-voz"><span>Teste falando: <em>"Íris, mostra a câmera da porta"</em></span></label></li>
+  </ul>
+  <p class="aviso"><strong>Sem senha.</strong> O CameraWebServer não pede login: qualquer um no seu Wi-Fi vê a imagem. Nunca abra porta para ela no roteador. Para ver de fora, use a Íris no celular pela VPN.</p>
+</div></div>
+
+<div class="passo" id="problemas"><div class="num">07</div><div>
+  <h2>Se der problema</h2>
+  <div class="scroll">
+  <table class="stack">
+    <thead><tr><th>Sintoma</th><th>Causa provável</th><th>O que fazer</th></tr></thead>
+    <tbody>
+      <tr><td>Nenhuma porta COM aparece</td><td>Cabo só de carga ou falta o driver</td><td>Troque o cabo; instale o driver CH340</td></tr>
+      <tr><td><code>Failed to connect to ESP32</code></td><td>A placa não entrou no modo de gravação</td><td>Sequência IO0 + RST do passo 4</td></tr>
+      <tr><td><code>Brownout detector was triggered</code></td><td>Energia fraca no pico do Wi-Fi</td><td>Carregador de 2 A, cabo curto, capacitor no 5V/GND, outra porta USB do PC</td></tr>
+      <tr><td><code>Camera init failed with error 0x105</code> ou <code>0x20004</code></td><td>Flat mal encaixado ou modelo errado</td><td>Reencaixe o flat até o fim; confira se só o <code>AI_THINKER</code> está ativo</td></tr>
+      <tr><td>Fica imprimindo <code>.....</code> e não conecta</td><td>Rede 5 GHz ou senha errada</td><td>Use a rede 2,4 GHz; confira maiúsculas da senha</td></tr>
+      <tr><td>Monitor serial em branco</td><td>A placa está parada em reset</td><td>Aperte RST com o monitor aberto, em 115200</td></tr>
+      <tr><td>Imagem escura, rosada ou borrada</td><td>Película na lente ou pouca luz</td><td>Tire a película; gire a lente com cuidado para focar; espere 2 s</td></tr>
+      <tr><td>Imagem de cabeça para baixo</td><td>Posição da placa na porta</td><td>No painel <code>http://IP</code>, ligue V-Flip ou H-Mirror</td></tr>
+      <tr><td>Íris mostra "sem vídeo recente"</td><td>Outra aba está com o vídeo, ou o IP mudou</td><td>Feche o navegador; reserve o IP no roteador</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="aviso"><strong>À noite:</strong> a OV2640 não tem infravermelho. Sem a luz da porta acesa, a imagem fica preta.</p>
+</div></div>
+
+<div class="passo" id="case"><div class="num">08</div><div>
+  <h2>Medidas para a case</h2>
+  <p>Com a placa montada, meça com uma régua e me passe (foto com a régua do lado resolve). A case com a MB foi feita com estes valores; se a sua for diferente, eu gero de novo.</p>
+  <div class="medidas">
+    <div class="medida"><b>20,5 mm</b><span>do fundo da MB até o topo da lente</span></div>
+    <div class="medida"><b>12 mm</b><span>do centro da lente até a borda da ponta da câmera</span></div>
+    <div class="medida"><b>Câmera ou antena?</b><span>em qual ponta fica o micro-USB da MB</span></div>
+  </div>
+  <ul class="lista" style="margin-top:12px">
+    <li><label><input type="checkbox" id="k-medir"><span>Medi e mandei as três medidas</span></label></li>
+  </ul>
+</div></div>
+
+<p style="margin-top:8px"><button type="button" id="zerar">Desmarcar tudo</button></p>
+</div>
+</section>
+
+<footer class="band" style="padding-top:0"><div class="wrap">Arquivos no projeto: <code>hardware/camera-porta/</code> (este guia) e <code>hardware/case-esp32cam/</code> (cases e STLs).</div></footer>
+
+<script>
+{
+  const caixas = [...document.querySelectorAll('.lista input')]
+  const CHAVE = 'iris-camera-porta'
+  let salvo = {}
+  try { salvo = JSON.parse(localStorage.getItem(CHAVE) || '{}') } catch { salvo = {} }
+  const barra = document.getElementById('barra'), contagem = document.getElementById('contagem')
+  function atualizar() {
+    const feitos = caixas.filter((c) => c.checked).length
+    barra.style.width = (100 * feitos / caixas.length) + '%'
+    contagem.textContent = feitos === caixas.length ? 'Tudo feito. Câmera da porta no ar!' : feitos + ' de ' + caixas.length + ' feitos'
+  }
+  for (const c of caixas) {
+    c.checked = !!salvo[c.id]
+    c.addEventListener('change', () => {
+      salvo[c.id] = c.checked
+      try { localStorage.setItem(CHAVE, JSON.stringify(salvo)) } catch {}
+      atualizar()
+    })
+  }
+  atualizar()
+  document.getElementById('zerar').addEventListener('click', () => {
+    salvo = {}
+    for (const c of caixas) c.checked = false
+    try { localStorage.removeItem(CHAVE) } catch {}
+    atualizar()
+  })
+  const copiar = document.getElementById('copiar')
+  copiar.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById('trecho').textContent)
+      copiar.textContent = 'Copiado'
+    } catch {
+      copiar.textContent = 'Selecione e copie'
+    }
+    setTimeout(() => (copiar.textContent = 'Copiar'), 1800)
+  })
+}
+</script>
+</body>
+</html>
