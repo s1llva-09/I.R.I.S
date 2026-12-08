@@ -115,7 +115,9 @@ Stack: Electron, React 19, Tailwind v4, recharts, better-sqlite3 + sqlite-vec,
 
 ## Câmera da porta (ESP32-CAM)
 
-A Íris usa o exemplo oficial **CameraWebServer**, que entrega MJPEG em `http://IP:81/stream`.
+A placa grava o [`iris-porta.ino`](hardware/camera-porta/iris-porta/iris-porta.ino) (um arquivo, só vídeo, reconecta
+sozinho, chave opcional) ou o exemplo oficial **CameraWebServer**; os dois entregam MJPEG em
+`http://IP:81/stream`.
 
 1. Placa ESP32-CAM AI-Thinker (OV2640) com a base ESP32-CAM-MB ou um gravador USB-serial 3,3 V.
    Alimente com 5 V e pelo menos 2 A; fonte fraca causa `Brownout detector was triggered`.

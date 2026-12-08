@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ligando a câmera da porta</title>
-<meta name="claude:search" content="Guia passo a passo para montar e ligar uma ESP32-CAM com a placa ESP32-CAM-MB: montagem da câmera, gravação do CameraWebServer pela Arduino IDE, teste no navegador e cadastro como câmera de rede. Lista de verificação com caixas de marcar, desenho da placa com as peças nomeadas, tabela de problemas comuns e medidas para a case. Visual escuro de bancada eletrônica em azul-marinho e ciano.">
+<meta name="claude:search" content="Guia passo a passo para montar e ligar uma ESP32-CAM com a placa ESP32-CAM-MB: montagem da câmera, gravação de um código de vídeo MJPEG pela Arduino IDE (com botão de copiar), teste no navegador e cadastro como câmera de rede. Lista de verificação com caixas de marcar, desenho da placa com as peças nomeadas, tabela de problemas comuns e medidas para a case. Visual escuro de bancada eletrônica em azul-marinho e ciano.">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
 /* VOICE: bancada de eletrônica, instrução clara e calma, um passo de cada vez
@@ -80,7 +80,7 @@ html{scroll-padding-top:24px}
   <div class="wrap topo">
     <div>
       <h1>Ligando a câmera da porta</h1>
-      <p class="lead">ESP32-CAM encaixada na MB, gravada com o exemplo oficial da Espressif e cadastrada na Íris como câmera de rede. Sem solda. Leva uns 40 minutos na primeira vez.</p>
+      <p class="lead">ESP32-CAM encaixada na MB, gravada com o código da Íris e cadastrada na Íris como câmera de rede. Sem solda. Leva uns 40 minutos na primeira vez.</p>
       <div class="progresso" aria-live="polite">
         <div class="barra"><i id="barra"></i></div>
         <small id="contagem">0 de 0 feitos</small>
@@ -167,30 +167,265 @@ html{scroll-padding-top:24px}
 </div></div>
 
 <div class="passo" id="gravar"><div class="num">04</div><div>
-  <h2>Grave o CameraWebServer</h2>
+  <h2>Grave o código da Íris</h2>
   <ul class="lista">
     <li><label><input type="checkbox" id="g-placa"><span><kbd>Ferramentas</kbd> → <kbd>Placa</kbd> → <kbd>esp32</kbd> → <strong>AI Thinker ESP32-CAM</strong>, e em <kbd>Porta</kbd> a COM do CH340</span></label></li>
-    <li><label><input type="checkbox" id="g-exemplo"><span><kbd>Arquivo</kbd> → <kbd>Exemplos</kbd> → <kbd>ESP32</kbd> → <kbd>Camera</kbd> → <strong>CameraWebServer</strong></span></label></li>
-    <li><label><input type="checkbox" id="g-modelo"><span>Deixe só o modelo AI-Thinker ativo. Nas versões novas a lista fica na aba <code>board_config.h</code>; nas antigas, no topo do <code>.ino</code>. Ponha <code>//</code> na frente do <code>CAMERA_MODEL_ESP_EYE</code> e tire do <code>AI_THINKER</code>.</span></label></li>
-    <li><label><input type="checkbox" id="g-wifi"><span>No <code>.ino</code>, preencha o nome e a senha do Wi-Fi</span></label></li>
+    <li><label><input type="checkbox" id="g-novo"><span><kbd>Arquivo</kbd> → <kbd>Novo esboço</kbd>, apague tudo e cole o código abaixo (botão Copiar)</span></label></li>
+    <li><label><input type="checkbox" id="g-wifi"><span>No topo, troque <code>NOME_DO_WIFI</code> e <code>SENHA_DO_WIFI</code> pelos do seu Wi-Fi de 2,4 GHz, mantendo as aspas</span></label></li>
+    <li><label><input type="checkbox" id="g-salvar"><span>Salve com o nome <code>iris-porta</code></span></label></li>
     <li><label><input type="checkbox" id="g-upload"><span>Clique em <kbd>Carregar</kbd> (a seta). Espere aparecer <code>Hard resetting via RTS pin...</code></span></label></li>
   </ul>
   <div class="codigo">
-<pre id="trecho">#define CAMERA_MODEL_AI_THINKER // Has PSRAM
+<pre id="trecho" style="max-height:420px">// I.R.I.S · câmera da porta
+// ESP32-CAM AI-Thinker (OV2640), gravada pela ESP32-CAM-MB.
+//
+// Entrega o vídeo em MJPEG no endereço que a Íris já procura:
+//   http://IP:81/stream        (vídeo)
+//   http://IP/capture          (uma foto)
+// Na Arduino IDE: placa &quot;AI Thinker ESP32-CAM&quot;, pacote esp32 da Espressif.
+//
+// Sem o painel de controle do exemplo CameraWebServer: lá qualquer um na rede
+// muda resolução, flash e configurações. Aqui só sai imagem.
 
-const char *ssid = "NOME_DO_WIFI";
-const char *password = "SENHA_DO_WIFI";</pre>
+#include &lt;WiFi.h&gt;
+#include &lt;ESPmDNS.h&gt;
+#include &quot;esp_camera.h&quot;
+#include &quot;esp_http_server.h&quot;
+
+// ---- Ajuste aqui ------------------------------------------------------------
+const char *WIFI_NOME = &quot;NOME_DO_WIFI&quot;;   // rede de 2,4 GHz (a ESP32 não conecta em 5 GHz)
+const char *WIFI_SENHA = &quot;SENHA_DO_WIFI&quot;;
+
+// Nome na rede: também abre em http://iris-porta.local:81/stream
+const char *NOME_NA_REDE = &quot;iris-porta&quot;;
+
+// Chave opcional. Vazia = sem chave (a &quot;Buscar na rede&quot; da Íris acha sozinha).
+// Com chave, cadastre na Íris colando http://IP:81/stream?chave=SUA_CHAVE
+const char *CHAVE = &quot;&quot;;
+
+// VGA (640x480) é o bom equilíbrio para o detector do PC. Opções:
+// FRAMESIZE_QVGA (320x240), FRAMESIZE_VGA, FRAMESIZE_SVGA (800x600), FRAMESIZE_XGA (1024x768)
+const framesize_t RESOLUCAO = FRAMESIZE_VGA;
+const int QUALIDADE_JPEG = 12;   // 10 = melhor imagem, 20 = mais leve
+const bool VIRAR_VERTICAL = false;   // imagem de cabeça para baixo? true
+const bool ESPELHAR = false;         // imagem espelhada? true
+// -----------------------------------------------------------------------------
+
+// Pinos da ESP32-CAM AI-Thinker
+#define PWDN_GPIO_NUM 32
+#define RESET_GPIO_NUM -1
+#define XCLK_GPIO_NUM 0
+#define SIOD_GPIO_NUM 26
+#define SIOC_GPIO_NUM 27
+#define Y9_GPIO_NUM 35
+#define Y8_GPIO_NUM 34
+#define Y7_GPIO_NUM 39
+#define Y6_GPIO_NUM 36
+#define Y5_GPIO_NUM 21
+#define Y4_GPIO_NUM 19
+#define Y3_GPIO_NUM 18
+#define Y2_GPIO_NUM 5
+#define VSYNC_GPIO_NUM 25
+#define HREF_GPIO_NUM 23
+#define PCLK_GPIO_NUM 22
+#define LED_FLASH_GPIO 4
+
+#define PART_BOUNDARY &quot;123456789000000000000987654321&quot;
+static const char *TIPO_STREAM = &quot;multipart/x-mixed-replace;boundary=&quot; PART_BOUNDARY;
+static const char *SEPARADOR = &quot;\r\n--&quot; PART_BOUNDARY &quot;\r\n&quot;;
+static const char *CABECALHO_QUADRO = &quot;Content-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n&quot;;
+
+httpd_handle_t servidorFoto = NULL;
+httpd_handle_t servidorVideo = NULL;
+volatile int falhasSeguidas = 0;
+
+bool autorizado(httpd_req_t *req) {
+  if (CHAVE[0] == &#x27;\0&#x27;) return true;
+  char consulta[128];
+  char valor[64];
+  if (httpd_req_get_url_query_str(req, consulta, sizeof(consulta)) != ESP_OK) return false;
+  if (httpd_query_key_value(consulta, &quot;chave&quot;, valor, sizeof(valor)) != ESP_OK) return false;
+  return strcmp(valor, CHAVE) == 0;
+}
+
+static esp_err_t paginaInicial(httpd_req_t *req) {
+  httpd_resp_set_type(req, &quot;text/plain; charset=utf-8&quot;);
+  return httpd_resp_sendstr(req, &quot;I.R.I.S - camera da porta. Video em :81/stream, foto em /capture.&quot;);
+}
+
+static esp_err_t foto(httpd_req_t *req) {
+  if (!autorizado(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, &quot;chave invalida&quot;);
+  camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb) {
+    falhasSeguidas++;
+    return httpd_resp_send_500(req);
+  }
+  falhasSeguidas = 0;
+  httpd_resp_set_type(req, &quot;image/jpeg&quot;);
+  httpd_resp_set_hdr(req, &quot;Cache-Control&quot;, &quot;no-store&quot;);
+  esp_err_t res = httpd_resp_send(req, (const char *)fb-&gt;buf, fb-&gt;len);
+  esp_camera_fb_return(fb);
+  return res;
+}
+
+// Um cliente por vez: o servidor fica preso neste laço enquanto a conexão durar.
+static esp_err_t video(httpd_req_t *req) {
+  if (!autorizado(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, &quot;chave invalida&quot;);
+  esp_err_t res = httpd_resp_set_type(req, TIPO_STREAM);
+  if (res != ESP_OK) return res;
+  httpd_resp_set_hdr(req, &quot;Cache-Control&quot;, &quot;no-store&quot;);
+  char cabecalho[80];
+  while (true) {
+    camera_fb_t *fb = esp_camera_fb_get();
+    if (!fb) {
+      falhasSeguidas++;
+      res = ESP_FAIL;
+      break;
+    }
+    falhasSeguidas = 0;
+    size_t n = snprintf(cabecalho, sizeof(cabecalho), CABECALHO_QUADRO, (unsigned)fb-&gt;len);
+    res = httpd_resp_send_chunk(req, SEPARADOR, strlen(SEPARADOR));
+    if (res == ESP_OK) res = httpd_resp_send_chunk(req, cabecalho, n);
+    if (res == ESP_OK) res = httpd_resp_send_chunk(req, (const char *)fb-&gt;buf, fb-&gt;len);
+    esp_camera_fb_return(fb);
+    if (res != ESP_OK) break;  // a Íris (ou o navegador) desconectou
+  }
+  return res;
+}
+
+bool iniciarCamera() {
+  camera_config_t config = {};
+  config.ledc_channel = LEDC_CHANNEL_0;
+  config.ledc_timer = LEDC_TIMER_0;
+  config.pin_d0 = Y2_GPIO_NUM;
+  config.pin_d1 = Y3_GPIO_NUM;
+  config.pin_d2 = Y4_GPIO_NUM;
+  config.pin_d3 = Y5_GPIO_NUM;
+  config.pin_d4 = Y6_GPIO_NUM;
+  config.pin_d5 = Y7_GPIO_NUM;
+  config.pin_d6 = Y8_GPIO_NUM;
+  config.pin_d7 = Y9_GPIO_NUM;
+  config.pin_xclk = XCLK_GPIO_NUM;
+  config.pin_pclk = PCLK_GPIO_NUM;
+  config.pin_vsync = VSYNC_GPIO_NUM;
+  config.pin_href = HREF_GPIO_NUM;
+  config.pin_sccb_sda = SIOD_GPIO_NUM;
+  config.pin_sccb_scl = SIOC_GPIO_NUM;
+  config.pin_pwdn = PWDN_GPIO_NUM;
+  config.pin_reset = RESET_GPIO_NUM;
+  config.xclk_freq_hz = 20000000;
+  config.pixel_format = PIXFORMAT_JPEG;
+  config.grab_mode = CAMERA_GRAB_LATEST;  // sempre o quadro mais novo, sem atraso acumulado
+  if (psramFound()) {
+    config.frame_size = RESOLUCAO;
+    config.jpeg_quality = QUALIDADE_JPEG;
+    config.fb_count = 2;
+    config.fb_location = CAMERA_FB_IN_PSRAM;
+  } else {
+    // Sem PSRAM não cabe VGA com folga.
+    config.frame_size = FRAMESIZE_QVGA;
+    config.jpeg_quality = 15;
+    config.fb_count = 1;
+    config.fb_location = CAMERA_FB_IN_DRAM;
+  }
+  esp_err_t erro = esp_camera_init(&amp;config);
+  if (erro != ESP_OK) {
+    Serial.printf(&quot;Camera init failed with error 0x%x (confira o flat da camera)\n&quot;, erro);
+    return false;
+  }
+  sensor_t *s = esp_camera_sensor_get();
+  s-&gt;set_vflip(s, VIRAR_VERTICAL ? 1 : 0);
+  s-&gt;set_hmirror(s, ESPELHAR ? 1 : 0);
+  return true;
+}
+
+void iniciarServidores() {
+  httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  config.server_port = 80;
+  httpd_uri_t raiz = { .uri = &quot;/&quot;, .method = HTTP_GET, .handler = paginaInicial, .user_ctx = NULL };
+  httpd_uri_t captura = { .uri = &quot;/capture&quot;, .method = HTTP_GET, .handler = foto, .user_ctx = NULL };
+  if (httpd_start(&amp;servidorFoto, &amp;config) == ESP_OK) {
+    httpd_register_uri_handler(servidorFoto, &amp;raiz);
+    httpd_register_uri_handler(servidorFoto, &amp;captura);
+  }
+  // O vídeo em outra porta (81), como no exemplo oficial: uma foto não espera o vídeo.
+  config.server_port = 81;
+  config.ctrl_port += 1;
+  httpd_uri_t stream = { .uri = &quot;/stream&quot;, .method = HTTP_GET, .handler = video, .user_ctx = NULL };
+  if (httpd_start(&amp;servidorVideo, &amp;config) == ESP_OK) {
+    httpd_register_uri_handler(servidorVideo, &amp;stream);
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  Serial.println();
+  Serial.println(&quot;I.R.I.S - camera da porta&quot;);
+
+  // LED de flash apagado: aceso, denuncia a câmera e esquenta a placa.
+  pinMode(LED_FLASH_GPIO, OUTPUT);
+  digitalWrite(LED_FLASH_GPIO, LOW);
+
+  if (!iniciarCamera()) {
+    delay(5000);
+    ESP.restart();
+  }
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setHostname(NOME_NA_REDE);
+  WiFi.setSleep(false);  // economia de energia do Wi-Fi trava o vídeo
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_NOME, WIFI_SENHA);
+  Serial.print(&quot;Conectando ao Wi-Fi&quot;);
+  unsigned long inicio = millis();
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(&quot;.&quot;);
+    if (millis() - inicio &gt; 30000) {
+      Serial.println(&quot;\nNao conectou: confira nome, senha e se a rede e 2,4 GHz. Reiniciando.&quot;);
+      ESP.restart();
+    }
+  }
+  Serial.println(&quot;\nWiFi connected&quot;);
+
+  if (MDNS.begin(NOME_NA_REDE)) MDNS.addService(&quot;http&quot;, &quot;tcp&quot;, 80);
+  iniciarServidores();
+
+  String ip = WiFi.localIP().toString();
+  Serial.println(&quot;Camera Ready! Use &#x27;http://&quot; + ip + &quot;&#x27; to connect&quot;);
+  String endereco = &quot;http://&quot; + ip + &quot;:81/stream&quot;;
+  if (CHAVE[0] != &#x27;\0&#x27;) endereco += String(&quot;?chave=&quot;) + CHAVE;
+  Serial.println(&quot;Na Iris, cadastre: &quot; + endereco);
+  Serial.println(&quot;Ou pelo nome: http://&quot; + String(NOME_NA_REDE) + &quot;.local:81/stream&quot;);
+}
+
+void loop() {
+  // Sem Wi-Fi por 2 minutos, ou a câmera falhando seguido: reinicia sozinha.
+  static unsigned long semWifiDesde = 0;
+  if (WiFi.status() != WL_CONNECTED) {
+    if (semWifiDesde == 0) semWifiDesde = millis();
+    if (millis() - semWifiDesde &gt; 120000) ESP.restart();
+  } else {
+    semWifiDesde = 0;
+  }
+  if (falhasSeguidas &gt; 20) {
+    Serial.println(&quot;Camera falhando seguido. Reiniciando.&quot;);
+    ESP.restart();
+  }
+  delay(1000);
+}</pre>
     <button type="button" id="copiar">Copiar</button>
   </div>
   <p class="aviso"><strong>Deu <code>Failed to connect to ESP32</code>?</strong> Segure o botão <strong>IO0</strong> da MB, aperte e solte o <strong>RST</strong>, clique em Carregar e solte o IO0 quando aparecer <code>Connecting...</code>. Depois de gravar, aperte RST uma vez.</p>
+  <p style="color:var(--t2);margin-top:12px">Por que não o exemplo CameraWebServer: ele vem em 4 arquivos e abre um painel em que qualquer um na rede muda resolução e liga o flash. Este é um arquivo só, entrega só a imagem, reconecta sozinho se o Wi-Fi cair e mantém o flash apagado. Se preferir o exemplo, ele também funciona com a Íris.</p>
 </div></div>
 
 <div class="passo" id="testar"><div class="num">05</div><div>
   <h2>Ache o IP e teste</h2>
   <ul class="lista">
     <li><label><input type="checkbox" id="t-serial"><span><kbd>Ferramentas</kbd> → <kbd>Monitor serial</kbd>, velocidade <strong>115200</strong>, e aperte RST. Em alguns segundos aparece <code>WiFi connected</code> e <code>Camera Ready! Use 'http://192.168.x.x' to connect</code>. Anote esse IP.</span></label></li>
-    <li><label><input type="checkbox" id="t-painel"><span>No navegador do PC, abra <code>http://IP</code> e clique em <strong>Start Stream</strong>. Se aparecer imagem, a placa está pronta.</span></label></li>
-    <li><label><input type="checkbox" id="t-fechar"><span>Feche essa aba antes de ir para a Íris. O CameraWebServer manda vídeo para <strong>um cliente por vez</strong>.</span></label></li>
+    <li><label><input type="checkbox" id="t-painel"><span>No navegador do PC, abra <code>http://IP:81/stream</code>. Se aparecer o vídeo, a placa está pronta.</span></label></li>
+    <li><label><input type="checkbox" id="t-fechar"><span>Feche essa aba antes de ir para a Íris. A placa manda vídeo para <strong>um cliente por vez</strong>.</span></label></li>
     <li><label><input type="checkbox" id="t-ip"><span>No roteador, reserve esse IP para a placa (DHCP estático, pelo MAC). Sem isso o IP pode mudar e a Íris perde a câmera.</span></label></li>
   </ul>
 </div></div>
@@ -204,7 +439,7 @@ const char *password = "SENHA_DO_WIFI";</pre>
     <li><label><input type="checkbox" id="i-areas"><span>Em <strong>Fora de casa</strong>, marque a área da entrada no chão da imagem</span></label></li>
     <li><label><input type="checkbox" id="i-voz"><span>Teste falando: <em>"Íris, mostra a câmera da porta"</em></span></label></li>
   </ul>
-  <p class="aviso"><strong>Sem senha.</strong> O CameraWebServer não pede login: qualquer um no seu Wi-Fi vê a imagem. Nunca abra porta para ela no roteador. Para ver de fora, use a Íris no celular pela VPN.</p>
+  <p class="aviso"><strong>Sem senha por padrão.</strong> Qualquer um no seu Wi-Fi vê a imagem. Para fechar, preencha <code>CHAVE</code> no código e cadastre na Íris colando <code>http://IP:81/stream?chave=SUA_CHAVE</code>. Nunca abra porta para ela no roteador: para ver de fora, use a Íris no celular pela VPN.</p>
 </div></div>
 
 <div class="passo" id="problemas"><div class="num">07</div><div>
@@ -216,11 +451,11 @@ const char *password = "SENHA_DO_WIFI";</pre>
       <tr><td>Nenhuma porta COM aparece</td><td>Cabo só de carga ou falta o driver</td><td>Troque o cabo; instale o driver CH340</td></tr>
       <tr><td><code>Failed to connect to ESP32</code></td><td>A placa não entrou no modo de gravação</td><td>Sequência IO0 + RST do passo 4</td></tr>
       <tr><td><code>Brownout detector was triggered</code></td><td>Energia fraca no pico do Wi-Fi</td><td>Carregador de 2 A, cabo curto, capacitor no 5V/GND, outra porta USB do PC</td></tr>
-      <tr><td><code>Camera init failed with error 0x105</code> ou <code>0x20004</code></td><td>Flat mal encaixado ou modelo errado</td><td>Reencaixe o flat até o fim; confira se só o <code>AI_THINKER</code> está ativo</td></tr>
+      <tr><td><code>Camera init failed with error 0x105</code> ou <code>0x20004</code></td><td>Flat mal encaixado ou modelo errado</td><td>Desligue o USB, reencaixe o flat até o fim e baixe a trava</td></tr>
       <tr><td>Fica imprimindo <code>.....</code> e não conecta</td><td>Rede 5 GHz ou senha errada</td><td>Use a rede 2,4 GHz; confira maiúsculas da senha</td></tr>
       <tr><td>Monitor serial em branco</td><td>A placa está parada em reset</td><td>Aperte RST com o monitor aberto, em 115200</td></tr>
       <tr><td>Imagem escura, rosada ou borrada</td><td>Película na lente ou pouca luz</td><td>Tire a película; gire a lente com cuidado para focar; espere 2 s</td></tr>
-      <tr><td>Imagem de cabeça para baixo</td><td>Posição da placa na porta</td><td>No painel <code>http://IP</code>, ligue V-Flip ou H-Mirror</td></tr>
+      <tr><td>Imagem de cabeça para baixo</td><td>Posição da placa na porta</td><td>No código, <code>VIRAR_VERTICAL = true</code> (ou <code>ESPELHAR</code>) e grave de novo</td></tr>
       <tr><td>Íris mostra "sem vídeo recente"</td><td>Outra aba está com o vídeo, ou o IP mudou</td><td>Feche o navegador; reserve o IP no roteador</td></tr>
     </tbody>
   </table>
@@ -245,7 +480,7 @@ const char *password = "SENHA_DO_WIFI";</pre>
 </div>
 </section>
 
-<footer class="band" style="padding-top:0"><div class="wrap">Arquivos no projeto: <code>hardware/camera-porta/</code> (este guia) e <code>hardware/case-esp32cam/</code> (cases e STLs).</div></footer>
+<footer class="band" style="padding-top:0"><div class="wrap">Arquivos no projeto: <code>hardware/camera-porta/</code> (este guia e o código <code>iris-porta/iris-porta.ino</code>) e <code>hardware/case-esp32cam/</code> (cases e STLs).</div></footer>
 
 <script>
 {
