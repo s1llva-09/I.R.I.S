@@ -96,6 +96,7 @@ import {
   type Leitura
 } from './presenca'
 import { gravar, ler, lerTudo, primeiraExecucao } from './config'
+import { desconhecidosReais } from '../shared/vigilancia'
 
 let janela: BrowserWindow | null = null
 const central = criarCentralCameras(
@@ -546,9 +547,12 @@ const CONFIRMACOES = 2
 
 let seguidas = 0
 let ultimoAlarme = 0
+let conhecidosVistos = { n: 0, em: 0 }
 
 function vigiar(l: Leitura): void {
-  if (l.desconhecidos <= 0) {
+  if (l.conhecidos.length) conhecidosVistos = { n: l.conhecidos.length, em: Date.now() }
+  const recentes = Date.now() - conhecidosVistos.em < 15_000 ? conhecidosVistos.n : 0
+  if (desconhecidosReais(l, recentes) <= 0) {
     seguidas = 0
     return
   }

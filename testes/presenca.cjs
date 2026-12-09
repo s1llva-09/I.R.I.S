@@ -584,3 +584,19 @@ test('quadros em trânsito após desligar não reativam nem reselecionam rede', 
   assert.equal(a.api.estadoSensor().fonte, 'camera')
   parar()
 })
+
+test('morador num ângulo ruim não vira pessoa não cadastrada', () => {
+  const m = { exports: {} }
+  vm.runInNewContext(
+    ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/shared/vigilancia.ts'), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+    }).outputText,
+    { module: m, exports: m.exports }
+  )
+  const { desconhecidosReais: r } = m.exports
+  assert.equal(r({ rostos: 1, desconhecidos: 1, conhecidos: [] }, 1), 0, 'era o Pablo de lado')
+  assert.equal(r({ rostos: 1, desconhecidos: 1, conhecidos: [] }, 0), 1, 'ninguém conhecido por perto')
+  assert.equal(r({ rostos: 2, desconhecidos: 1, conhecidos: ['Pablo'] }, 1), 1, 'morador + estranho')
+  assert.equal(r({ rostos: 2, desconhecidos: 2, conhecidos: [] }, 1), 1, 'morador de lado + estranho')
+  assert.equal(r({ rostos: 1, desconhecidos: 0, conhecidos: ['Pablo'] }, 1), 0)
+})

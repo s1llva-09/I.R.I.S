@@ -2199,13 +2199,22 @@ const EXECUTORES: Record<string, (args: any) => Promise<Saida>> = {
     const limpo = nome.trim()
     if (!limpo) return 'preciso de um nome pra cadastrar.'
 
-    const d = await pedirDescritor()
-    // String = motivo de não ter dado (ninguém na frente, duas pessoas,
-    // câmera desligada). Devolver como texto deixa o modelo explicar o que
-    // fazer em vez de dizer "cadastrei" pra um cadastro que não houve.
-    if (typeof d === 'string') return `não cadastrei: ${d}`
+    // Três capturas, como o painel: com uma só, o mesmo rosto num ângulo
+    // diferente saía "sem correspondência" e disparava o alerta no próprio dono.
+    const amostras: number[][] = []
+    for (let i = 0; i < 3; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 800))
+      const d = await pedirDescritor()
+      // String = motivo de não ter dado (ninguém na frente, duas pessoas,
+      // câmera desligada). Devolver como texto deixa o modelo explicar o que
+      // fazer em vez de dizer "cadastrei" pra um cadastro que não houve.
+      if (typeof d === 'string') return `não cadastrei: ${d}`
+      if (amostras.length && Math.hypot(...d.map((v, j) => v - amostras[0][j])) > 0.6)
+        return 'não cadastrei: as capturas não parecem da mesma pessoa. Fique sozinho na frente da câmera e tente de novo.'
+      amostras.push(d)
+    }
 
-    cadastrarRosto(limpo, d)
+    cadastrarRosto(limpo, amostras.flat())
 
     /**
      * O laço de reconhecimento no renderer trabalha com uma CÓPIA da

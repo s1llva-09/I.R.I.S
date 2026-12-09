@@ -196,3 +196,20 @@ export function validarAjustes(entrada: AjustesVigilancia): AjustesVigilancia {
     throw new Error('Defina horários diferentes e dias válidos na agenda.')
   return structuredClone(valor)
 }
+
+/**
+ * Quantos desconhecidos sobram depois de descontar quem foi reconhecido há pouco.
+ * Com um cadastro só, o mesmo morador num ângulo ruim sai "sem correspondência"
+ * entre duas leituras com o nome dele, e isso virava "pessoa não cadastrada".
+ * Um rosto a mais do que os conhecidos recentes continua contando: morador +
+ * estranho ainda alarma.
+ * ponytail: janela fixa (o chamador usa 15 s); estranho que entra logo depois
+ * de o morador sair espera até ela vencer.
+ */
+export function desconhecidosReais(
+  l: { rostos: number; desconhecidos: number; conhecidos: string[] },
+  conhecidosRecentes: number
+): number {
+  if (l.desconhecidos <= 0) return 0
+  return Math.max(0, Math.min(l.desconhecidos, l.rostos - Math.max(l.conhecidos.length, conhecidosRecentes)))
+}
