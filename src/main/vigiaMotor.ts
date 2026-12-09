@@ -45,7 +45,7 @@ export class VigiaMotor {
   private saude = new Map<string, SaudeCamera>()
   private visitas = new Map<
     string,
-    { desde: number; ultima: number; leituras: number; contada: boolean; parado: boolean }
+    { desde: number; ultima: number; leituras: number; contada: boolean; parado: boolean; avisada: boolean }
   >()
   /** Início das visitas confirmadas de pessoa por área, para contar idas e vindas. */
   private retornos = new Map<string, number[]>()
@@ -174,19 +174,22 @@ export class VigiaMotor {
             continue
           }
           if (!v || q.momento - v.ultima > SAIDA) {
-            v = { desde: q.momento, ultima: q.momento, leituras: 0, contada: false, parado: false }
+            v = { desde: q.momento, ultima: q.momento, leituras: 0, contada: false, parado: false, avisada: false }
             this.visitas.set(chave, v)
           }
           v.ultima = q.momento
           v.leituras++
           if (v.leituras < 2 || q.momento - v.desde < ajustes.permanencia * 1000) continue
-          if (this.podeAvisar(chave, ajustes))
+          // Um aviso por visita: carro estacionado na área avisava a cada intervalo a noite toda.
+          if (!v.avisada && this.podeAvisar(chave, ajustes)) {
+            v.avisada = true
             this.emitir(
               c.cameraId,
               categoria,
               `${TEXTO[categoria]} na área ${z.nome}. Verifique a imagem.`,
               q.jpeg
             )
+          }
           if (categoria !== 'pessoa') continue
           if (!v.contada) {
             v.contada = true

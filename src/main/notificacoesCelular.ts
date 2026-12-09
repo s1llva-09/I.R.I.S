@@ -3,6 +3,9 @@ import webpush from 'web-push'
 import { randomUUID } from 'crypto'
 import { lerConfig, gravarConfig } from './banco'
 import type { EventoVigilancia } from '../shared/vigilancia'
+// A Apple recusa (403 BadJwtToken) remetente de domínio que não existe, como
+// mailto:admin@iris.local: nenhum push chegava no iPhone. URL https pública passa.
+const REMETENTE = 'https://github.com/s1llva-09/I.R.I.S'
 type Dispositivo = {
   id: string
   nome: string
@@ -108,7 +111,7 @@ export async function avisarContas(
         TTL: 120,
         timeout: 15000,
         vapidDetails: {
-          subject: 'mailto:admin@iris.local',
+          subject: REMETENTE,
           publicKey: keys.publicKey,
           privateKey: keys.privateKey
         }
@@ -180,7 +183,7 @@ export class FilaAlertas {
             TTL: 3600,
             timeout: 15000,
             vapidDetails: {
-              subject: 'mailto:admin@iris.local',
+              subject: REMETENTE,
               publicKey: keys.publicKey,
               privateKey: keys.privateKey
             }
@@ -189,8 +192,10 @@ export class FilaAlertas {
         } catch (erro) {
           if ([404, 410].includes((erro as { statusCode?: number }).statusCode ?? 0))
             removerPush(d.id)
+          const { statusCode, body } = erro as { statusCode?: number; body?: string }
           throw new Error(
-            'Não foi possível entregar a todos os celulares. Confira a internet e as permissões.'
+            'Não foi possível entregar a todos os celulares. Confira a internet e as permissões.' +
+              (statusCode ? ` (${statusCode}${body ? ' ' + String(body).slice(0, 80) : ''})` : '')
           )
         }
       }

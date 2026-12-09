@@ -109,6 +109,17 @@ void app.whenReady().then(async () => {
     frame()
     await motor.tique()
     assert.equal(eventos.length, 1, 'Intervalo impede duplicação')
+    for (let i = 0; i < 100; i++) {
+      agora += 2000
+      frame()
+      await motor.tique()
+    }
+    assert.equal(
+      eventos.filter((e) => e.tipo === 'pessoa').length,
+      1,
+      'Quem continua na área (carro estacionado) não repete o aviso a cada intervalo'
+    )
+    eventos.length = 1
     pessoas = [det({ xmin: 0.3, ymin: 0.1, xmax: 0.5, ymax: 0.95 })]
     agora += 1000
     frame()
