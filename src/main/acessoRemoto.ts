@@ -67,7 +67,7 @@ export type ComandosCelular = {
     historico: { role: 'user' | 'assistant'; content: string }[],
     quem: Usuario
   ) => Promise<string>
-  /** Card "Hoje": clima e manchetes (texto de terceiros, mostrado como texto puro). */
+  /** Card "Hoje": clima. */
   dia: () => Promise<{
     clima: {
       cidade: string
@@ -77,13 +77,6 @@ export type ComandosCelular = {
       maxima: number
       chuva: number
     } | null
-    noticias: {
-      titulo: string
-      url: string
-      fonte: string
-      quando: string | null
-      resumo: string
-    }[]
   }>
 }
 
@@ -285,7 +278,7 @@ export class AcessoRemoto {
           return
         }
         if (url.pathname === '/dia' && req.method === 'GET') {
-          const vazio = { clima: null, noticias: [] }
+          const vazio = { clima: null }
           void (this.comandos?.dia() ?? Promise.resolve(vazio))
             .catch(() => vazio)
             .then((d) =>

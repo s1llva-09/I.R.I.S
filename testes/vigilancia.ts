@@ -444,16 +444,7 @@ void app.whenReady().then(async () => {
           minima: 24,
           maxima: 31,
           chuva: 20
-        },
-        noticias: [
-          {
-            titulo: 'Manchete de teste no celular',
-            url: 'https://exemplo.com/materia',
-            fonte: 'exemplo.com',
-            quando: new Date().toISOString(),
-            resumo: 'Trecho da matéria de teste.'
-          }
-        ]
+        }
       })
     })
     remoto = acesso
@@ -658,7 +649,7 @@ void app.whenReady().then(async () => {
       join(process.env.IRIS_TESTE_DIR!, 'celular.png'),
       (await win.webContents.capturePage()).toPNG()
     )
-    // Tela única: o card Hoje traz clima e manchetes; tocar abre o assunto
+    // Tela única: o card Hoje traz o clima, sem notícias
     for (let i = 0; i < 30; i++) {
       if (await win.webContents.executeJavaScript("!document.getElementById('hoje').hidden")) break
       await new Promise((r) => setTimeout(r, 100))
@@ -668,10 +659,9 @@ void app.whenReady().then(async () => {
       /29°/
     )
     assert.equal(
-      await win.webContents.executeJavaScript(
-        "document.querySelector('#manchetes details a').getAttribute('href')"
-      ),
-      'https://exemplo.com/materia'
+      await win.webContents.executeJavaScript("!!document.getElementById('manchetes')"),
+      false,
+      'Notícias saíram do celular'
     )
     assert.equal(
       await win.webContents.executeJavaScript("!!document.querySelector('nav')"),
@@ -680,7 +670,7 @@ void app.whenReady().then(async () => {
     )
     // Conversa: uma sugestão vira pergunta e a resposta do PC aparece
     await win.webContents.executeJavaScript(
-      "document.querySelector('#manchetes details').open=true;document.querySelector('.sugestoes button').click();0"
+      "document.querySelector('.sugestoes button').click();0"
     )
     let respostaIris = ''
     for (let i = 0; i < 40 && !respostaIris.includes('Tudo calmo'); i++) {
