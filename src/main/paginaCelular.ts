@@ -181,5 +181,5 @@ async function perguntar(texto){texto=texto.trim();if(!texto||esperando)return;e
 try{const r=await fetch('/conversa',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(historico.slice(-10)),signal:controle.signal});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(r.status===403?'Pareamento expirado. Abra o QR no computador novamente.':j.erro||'A Íris não respondeu.');const resposta=String(j.texto||'').replace(/[*]{2}(.+?)[*]{2}/g,'$1').trim()||'Sem resposta.';p.className='msg iris';p.textContent=resposta;historico.push({role:'assistant',content:resposta})}
 catch(e){historico.pop();p.className='msg iris falha';p.textContent=controle.signal.aborted?'O computador demorou demais para responder.':e.message}finally{clearTimeout(tempo);esperando=false}}
 form.onsubmit=e=>{e.preventDefault();perguntar(campo.value)};campo.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();perguntar(campo.value)}};campo.oninput=()=>{campo.style.height='auto';campo.style.height=Math.min(140,campo.scrollHeight)+'px'};
-document.querySelectorAll('.sugestoes button').forEach(b=>b.onclick=()=>perguntar(b.textContent))}
+document.querySelectorAll('.sugestoes button').forEach(b=>b.onclick=()=>{const t=b.textContent;if(!esperando)b.remove();perguntar(t)})}
 </script></body></html>`

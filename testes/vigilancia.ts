@@ -672,6 +672,13 @@ void app.whenReady().then(async () => {
     await win.webContents.executeJavaScript(
       "document.querySelector('.sugestoes button').click();0"
     )
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        "[...document.querySelectorAll('.sugestoes button')].some(b=>b.textContent==='Como está a casa agora?')"
+      ),
+      false,
+      'A sugestão já usada some da lista'
+    )
     let respostaIris = ''
     for (let i = 0; i < 40 && !respostaIris.includes('Tudo calmo'); i++) {
       await new Promise((r) => setTimeout(r, 100))
