@@ -115,7 +115,9 @@ db.pragma('journal_mode = WAL')
  * aqui em vez de abrir a sua própria: uma segunda conexão não enxergaria
  * nem esta extensão nem as migrações que este arquivo faz.
  */
-sqliteVec.load(db)
+// No instalador o vec0.dll fica em app.asar.unpacked (o SO não carrega DLL de dentro do asar),
+// mas o require.resolve do sqlite-vec devolve o caminho dentro do app.asar.
+db.loadExtension(sqliteVec.getLoadablePath().replace(/app\.asar(?![.\w])/, 'app.asar.unpacked'))
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS execucoes (
