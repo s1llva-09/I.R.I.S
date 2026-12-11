@@ -931,7 +931,10 @@ function registrarIPC(): void {
   // .on e não .handle: o renderer dispara e segue, não espera a fala acabar.
   ipcMain.on('voz:falar', (_e, texto: string) => falar(texto))
   // O orbe pulsa enquanto ela fala, e a frase atual vira legenda.
-  aoMudarFala((e) => janela?.webContents.send('voz:estado', e))
+  // No will-quit o pararFala() roda com a janela já destruída.
+  aoMudarFala((e) => {
+    if (janela && !janela.isDestroyed()) janela.webContents.send('voz:estado', e)
+  })
   ipcMain.on('voz:parar', () => pararFala())
   ipcMain.on('voz:mudo', (_e, mudo: boolean) => (vozMuda = mudo))
   ipcMain.handle('voz:ouvir', (_e, audio: Float32Array) => transcrever(audio))
