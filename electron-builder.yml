@@ -13,6 +13,7 @@ files:
   - '!{celular,docs,hardware,testes,graphify-out,supabase}/**'
   # Instaladores antigos: só a pasta de saída DESTE build é ignorada sozinha.
   - '!dist*/**'
+  - '!modelos-embarcados/**'
   - '!*.md'
   - '!out/{testes,ui-checks}/**'
   # Modelos baixados no dev: a memória baixa o dela na primeira vez (memoria.ts).
@@ -21,6 +22,9 @@ files:
   - '!node_modules/onnxruntime-web/**'
   - '!node_modules/onnxruntime-node/bin/napi-v*/{darwin,linux}/**'
   - '!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**'
+extraResources:
+  - from: modelos-embarcados
+    to: modelos
 asarUnpack:
   - resources/**
   # Binários nativos NÃO podem ficar dentro do asar: o SO carrega .dll/.node

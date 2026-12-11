@@ -1,7 +1,6 @@
 import type { Worker } from 'worker_threads'
 import criarWorker from './ouvidoWorker.ts?nodeWorker'
-import { join } from 'path'
-import { app } from 'electron'
+import { cacheDeModelos } from './modelosCache'
 
 /**
  * Comando de voz: transforma o áudio gravado no renderer em texto.
@@ -13,7 +12,7 @@ let pronto: Promise<void> | null = null
 function iniciar(): Promise<void> {
   if (pronto) return pronto
   pronto = new Promise((resolve, reject) => {
-    const w = criarWorker({ workerData: { cache: join(app.getPath('userData'), 'modelos-voz') } })
+    const w = criarWorker({ workerData: { cache: cacheDeModelos('modelos-voz') } })
     worker = w
     const falhar = (motivo: string): void => {
       worker = null

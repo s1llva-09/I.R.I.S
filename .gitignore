@@ -9,3 +9,6 @@ out
 # Restos de builds locais: instaladores de teste e o antigo app Android (só artefatos)
 dist-*
 celular/
+
+# Cópia dos modelos de voz/pessoas que o instalador leva (copiada de %APPDATA%\iris 2.0)
+modelos-embarcados/

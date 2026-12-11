@@ -1,11 +1,10 @@
 import type { Worker } from 'worker_threads'
 import criarWorker from './detectorPessoasWorker.ts?nodeWorker'
-import { join } from 'path'
-import { app } from 'electron'
+import { cacheDeModelos } from './modelosCache'
 import type { Deteccao } from '../shared/vigilancia'
 
 export class DetectorPessoas {
-  constructor(private cache = join(app.getPath('userData'), 'modelos-pessoas')) {}
+  constructor(private cache = cacheDeModelos('modelos-pessoas')) {}
   private worker: Worker | null = null
   private pronto: Promise<void> | null = null
   private rejeitarInicio: ((e: Error) => void) | null = null
