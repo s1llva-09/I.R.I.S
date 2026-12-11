@@ -8,7 +8,7 @@ import { join } from 'path'
  * num PC limpo e sem internet a voz funciona de primeira; fora do instalador
  * (dev) ou sem a cópia, cai na pasta do usuário e baixa no primeiro uso.
  */
-export function cacheDeModelos(nome: 'modelos-voz' | 'modelos-pessoas'): string {
+export function cacheDeModelos(nome: 'modelos-voz' | 'modelos-pessoas' | 'modelos-memoria'): string {
   const embarcado = join(process.resourcesPath, 'modelos', nome)
   return app.isPackaged && existsSync(embarcado) ? embarcado : join(app.getPath('userData'), nome)
 }

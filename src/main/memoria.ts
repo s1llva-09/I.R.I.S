@@ -1,5 +1,5 @@
 import type { FeatureExtractionPipeline } from '@huggingface/transformers'
-import { app } from 'electron'
+import { cacheDeModelos } from './modelosCache'
 import { cpSync, existsSync } from 'fs'
 import { join } from 'path'
 import { buscarMemoria, inserirMemoria } from './banco'
@@ -79,7 +79,7 @@ async function obterExtrator(): Promise<FeatureExtractionPipeline> {
   // Cache na pasta do app, como o detector e a voz. O padrão era dentro do
   // node_modules: no instalador isso é só leitura e embarcava 448 MB de modelo.
   // Quem já tinha o modelo no cache antigo (dev) copia em vez de baixar de novo.
-  const novo = join(app.getPath('userData'), 'modelos-memoria')
+  const novo = cacheDeModelos('modelos-memoria')
   const deCa = (raiz: string): string => join(raiz, ...MODELO.split('/'))
   if (env.cacheDir && existsSync(deCa(env.cacheDir)) && !existsSync(deCa(novo)))
     cpSync(deCa(env.cacheDir), deCa(novo), { recursive: true })
