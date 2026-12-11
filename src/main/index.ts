@@ -254,6 +254,12 @@ let conversando = false
  */
 let vozMuda = false
 
+// Erro solto no processo principal vira log, não a janela "A JavaScript error
+// occurred" na cara de quem está vendo a Íris (câmera que cai, janela fechando).
+// ponytail: engole o erro e segue; se precisar de rastro, gravar em arquivo em vez de só console.
+process.on('uncaughtException', (e) => console.error('[erro não tratado]', e))
+process.on('unhandledRejection', (e) => console.error('[promessa rejeitada]', e))
+
 // ---------- instância única ----------
 if (!app.requestSingleInstanceLock()) {
   app.quit()
