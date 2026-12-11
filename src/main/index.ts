@@ -17,7 +17,14 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions'
 import icon from '../../resources/icon.png?asset'
 import { conversar } from './llm'
-import { vigiarFoco, pararVigiaFoco, janelaEmFoco, primeiraLeitura, catalogo } from './ferramentas'
+import {
+  vigiarFoco,
+  pararVigiaFoco,
+  janelaEmFoco,
+  primeiraLeitura,
+  catalogo,
+  ligarForaDeCasa
+} from './ferramentas'
 import { rotular, usoHoje, lerConfig, gravarConfig, listarTarefas } from './banco'
 import si from 'systeminformation'
 import { noticias } from './web'
@@ -110,6 +117,10 @@ const central = criarCentralCameras(
   }
 )
 const vigilancia = new Vigilancia(central)
+ligarForaDeCasa(() => {
+  const e = vigilancia.estado()
+  return { modo: e.modo, protegidas: e.cameras.length, erro: e.erro }
+})
 /**
  * A última imagem do visor, só em memória, para o celular. Existe apenas com
  * "Guardar miniaturas" ligado (o consentimento que já valia para o histórico)

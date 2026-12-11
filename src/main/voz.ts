@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'child_process'
 import { ler } from './config'
-import { paraFala } from './textoFalado'
+import { paraFala, paraSsml } from './textoFalado'
 
 /**
  * Voz pelo SAPI do Windows.
@@ -106,10 +106,13 @@ export function falar(bruto: string): void {
   const texto = paraFala(bruto)
   if (!texto) return
   const b64 = Buffer.from(texto, 'utf8').toString('base64')
+  // Com pausas de gente (ver paraSsml). Se o motor recusar o SSML, cai no texto simples.
+  const ssml = Buffer.from(paraSsml(bruto), 'utf8').toString('base64')
   const id = ++seq
   frases.set(id, texto)
+  const dec = (v: string): string => `[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${v}'))`
   processo().stdin?.write(
-    `[Console]::Out.WriteLine('I ${id}'); $s.Speak([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))); [Console]::Out.WriteLine('F ${id}')\n`
+    `[Console]::Out.WriteLine('I ${id}'); try { $s.SpeakSsml(${dec(ssml)}) } catch { $s.Speak(${dec(b64)}) }; [Console]::Out.WriteLine('F ${id}')\n`
   )
 }
 

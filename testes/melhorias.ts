@@ -50,6 +50,16 @@ void app.whenReady().then(async () => {
       servidor.closeAllConnections()
       servidor.close()
     }
+    // "O fora de casa tá ativo?" tem que ter resposta: a ferramenta lê o modo do vigia.
+    const f = await import('../src/main/ferramentas')
+    const perguntar = async (): Promise<string> => (await f.rodarFerramenta('seguranca', '{}')).texto
+    assert.ok(!(await perguntar()).includes('Fora de casa:'), 'sem o vigia ligado, não inventa estado')
+    f.ligarForaDeCasa(() => ({ modo: 'armado', protegidas: 2, erro: '' }))
+    assert.match(await perguntar(), /Fora de casa: ATIVO \(2 câmera\(s\) protegida\(s\)\)/)
+    f.ligarForaDeCasa(() => ({ modo: 'desarmado', protegidas: 0, erro: '' }))
+    assert.match(await perguntar(), /Fora de casa: DESATIVADO/)
+    f.ligarForaDeCasa(() => ({ modo: 'erro', protegidas: 0, erro: 'Câmera sem área.' }))
+    assert.match(await perguntar(), /Fora de casa: com erro — Câmera sem área\./)
     console.log('PASS: cadastro múltiplo/legado, validação, miniaturas, limite e exclusão isolada')
     app.exit(0)
   } catch (e) {

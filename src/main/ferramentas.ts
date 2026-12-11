@@ -137,6 +137,22 @@ export type Foco = { programa: string; titulo: string; caminho: string | null }
  * usando a Íris" é verdade e não serve pra nada. Guardar a anterior é o que
  * faz a pergunta ter resposta.
  */
+/**
+ * O modo Fora de casa mora no `Vigilancia` do index.ts, que este arquivo não
+ * enxerga. O index liga aqui uma função que devolve o estado, para a
+ * `seguranca` responder "o fora de casa tá ativo?" em vez de "desconhecido".
+ */
+let lerForaDeCasa: () => { modo: string; protegidas: number; erro: string } | null = () => null
+export function ligarForaDeCasa(f: typeof lerForaDeCasa): void {
+  lerForaDeCasa = f
+}
+const TEXTO_MODO: Record<string, string> = {
+  armado: 'ATIVO',
+  preparando: 'ligando',
+  desarmado: 'DESATIVADO',
+  erro: 'com erro'
+}
+
 let ultimoFoco: Foco | null = null
 let vigia: ChildProcess | null = null
 let avisarPrimeira: (() => void) | null = null
@@ -1001,7 +1017,7 @@ export const DECLARACOES: ChatCompletionTool[] = [
     function: {
       name: 'seguranca',
       description:
-        'Abre o painel de segurança e responde o estado atual: quem a câmera está vendo, quem está cadastrado, alarmes recentes e as últimas decisões de risco. Use quando o usuário falar em segurança, vigilância, câmera, "quem está aí", "quem tá na sala", ou pedir para ver/abrir isso. Passe camera para ligar ou desligar o sensor.',
+        'Abre o painel de segurança e responde o estado atual: se o modo Fora de casa (proteção do perímetro) está ativo, quem a câmera está vendo, quem está cadastrado, alarmes recentes e as últimas decisões de risco. Use quando o usuário falar em segurança, vigilância, câmera, "fora de casa", proteção, "tá ativado?", "quem está aí", "quem tá na sala", ou pedir para ver/abrir isso. Passe camera para ligar ou desligar o sensor.',
       parameters: {
         type: 'object',
         properties: {
@@ -2160,10 +2176,19 @@ const EXECUTORES: Record<string, (args: any) => Promise<Saida>> = {
         ? ' (câmera de rede: dispara o alarme, mas não pesa nas confirmações do PC)'
         : ''
 
+    const fora = lerForaDeCasa()
+    const textoFora = fora
+      ? `Fora de casa: ${TEXTO_MODO[fora.modo] ?? fora.modo}` +
+        (fora.modo === 'armado' ? ` (${fora.protegidas} câmera(s) protegida(s))` : '') +
+        (fora.erro ? ` — ${fora.erro}` : '') +
+        '. '
+      : ''
+
     return {
       texto:
         (modoSeguranca === true ? 'Modo segurança ligado. ' : '') +
         (modoSeguranca === false ? 'Voltei ao modo normal. ' : '') +
+        textoFora +
         `Câmera: ${estadoCamera}${origem}. ${cadastrados.length} pessoa(s) autorizada(s), ` +
         `${alarmes.length} alarme(s) recente(s).` +
         (abriu ? '' : ' (janela fechada — não deu pra abrir o painel)'),
@@ -2179,6 +2204,7 @@ const EXECUTORES: Record<string, (args: any) => Promise<Saida>> = {
          */
         dados: [
           {
+            ...(fora ? { 'fora de casa': TEXTO_MODO[fora.modo] ?? fora.modo } : {}),
             estado: presencaAtual(),
             'na câmera': Math.max(l.rostos, 0),
             'não cadastrados': l.desconhecidos,

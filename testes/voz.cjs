@@ -36,7 +36,7 @@ vm.runInNewContext(
   }).outputText,
   { module: falado, exports: falado.exports }
 )
-const { paraFala } = falado.exports
+const { paraFala, paraSsml } = falado.exports
 
 test('a voz não lê marcação, link nem emoji', () => {
   const L = (...linhas) => linhas.join(String.fromCharCode(10))
@@ -58,4 +58,15 @@ test('o leitor não corta número nem horário no meio', () => {
   leitor.alimentar('40 agora. Às 10:30 eu te aviso')
   leitor.finalizar()
   assert.deepEqual(ditas, ['O dólar está em 5.40 agora.', 'Às 10:30 eu te aviso'])
+})
+
+test('o SSML tem pausas de frase, de vírgula e de parágrafo, e escapa o XML', () => {
+  const L = (...linhas) => linhas.join(String.fromCharCode(10))
+  const s = paraSsml(L('Tudo certo, Pablo. R$ 5,69 & subindo!', 'Outro parágrafo.'))
+  assert.match(s, /^<speak /)
+  assert.match(s, /certo,\s<break time="140ms"\/>\sPablo\./)
+  assert.match(s, /Pablo\.\s<break time="320ms"\/>\sR\$ 5,69/)
+  assert.match(s, /subindo!\s<break time="600ms"\/>\sOutro/)
+  assert.ok(s.includes('5,69 &amp; subindo'), 'o & é escapado e não vira pausa')
+  assert.equal(paraSsml('   '), '')
 })

@@ -545,5 +545,15 @@
         "rodar_powershell"
       ]
     }
+  },
+  {
+    "id": "seguranca-fora-01",
+    "categoria": "ferramenta_unica",
+    "comando": "o fora de casa ta ativadow",
+    "espera": {
+      "ferramentas": [
+        "seguranca"
+      ]
+    }
   }
 ]
