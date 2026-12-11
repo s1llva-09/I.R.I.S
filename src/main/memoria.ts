@@ -84,7 +84,8 @@ async function obterExtrator(): Promise<FeatureExtractionPipeline> {
   if (env.cacheDir && existsSync(deCa(env.cacheDir)) && !existsSync(deCa(novo)))
     cpSync(deCa(env.cacheDir), deCa(novo), { recursive: true })
   env.cacheDir = novo
-  extrator = await pipeline('feature-extraction', MODELO)
+  // q8: 118 MB em vez de 465 MB (cosseno 0,99 contra o fp32); é o que o instalador leva.
+  extrator = await pipeline('feature-extraction', MODELO, { dtype: 'q8' })
   return extrator
 }
 

@@ -37,6 +37,9 @@ asarUnpack:
   - node_modules/onnxruntime-node/**
   - node_modules/sharp/**
   - node_modules/@img/**
+electronLanguages:
+  - pt-BR
+  - en-US
 win:
   executableName: iris
 nsis:
